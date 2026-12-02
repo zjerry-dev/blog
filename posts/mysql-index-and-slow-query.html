@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MySQL 从建表到索引：两个课程项目里踩过的坑</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 09</span><span>MySQL · 数据库 · SQL 优化</span></div>
+      <h1>MySQL 从建表到索引：两个课程项目里踩过的坑</h1>
+    </div>
+    <div class="article-body">
+
+<p>这两个学期写了两个带数据库的课程项目（员工管理、商品库存），加上外卖项目里的菜品、套餐、订单查询，MySQL 是绕不开的一环。这篇把踩过的坑按「建表 → 索引 → 查询 → 排查」整理一遍。</p>
+
+<h2>一、建表：先把该有的规范立住</h2>
+<ul>
+  <li><code>id</code> 用 <code>bigint</code> 自增主键，不用业务字段当主键；</li>
+  <li><code>create_time</code> / <code>update_time</code> 用 <code>datetime</code>，不要用字符串；</li>
+  <li>金额用 <code>decimal(10,2)</code>，绝不用 <code>double</code>（浮点误差在对账时会要命）；</li>
+  <li>状态字段用 <code>tinyint</code> 或 <code>int</code> 存枚举，注释写清楚 0/1/2 分别代表什么；</li>
+  <li>需要唯一约束的地方（如套餐名、手机号）直接建 <code>UNIQUE</code>，别只靠代码判断。</li>
+</ul>
+
+<pre><code>CREATE TABLE `setmeal` (
+  `id`          bigint       NOT NULL AUTO_INCREMENT,
+  `category_id` bigint       NOT NULL,
+  `name`        varchar(32)  NOT NULL,
+  `price`       decimal(10,2) NOT NULL,
+  `status`      int          DEFAULT 1 COMMENT '0停售 1起售',
+  `create_time` datetime     DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `idx_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;</code></pre>
+
+<h2>二、索引：为什么加了索引还是慢</h2>
+<p>InnoDB 的索引是 B+ 树，叶子节点存数据（聚簇索引）或主键（二级索引）。几个关键结论：</p>
+<ul>
+  <li><strong>最左前缀</strong>：联合索引 <code>(a, b, c)</code> 能命中 <code>a</code>、<code>a,b</code>、<code>a,b,c</code>，单独查 <code>b</code> 用不上；</li>
+  <li><strong>区分度低的列</strong>（如 status 只有 0/1）单独建索引意义不大；</li>
+  <li>索引列上<strong>做函数或运算会失效</strong>，例如 <code>where date(create_time) = '2026-01-01'</code>；</li>
+  <li><code>like '%xx'</code> 前置通配符用不上索引。</li>
+</ul>
+
+<blockquote>外卖项目里按名称模糊搜菜品：<code>name like concat('%', #{name}, '%')</code> 就是典型的前置通配，数据量大时会全表扫。课程数据只有二十几条看不出来，生产环境要换成全文索引或搜索引擎。</blockquote>
+
+<h2>三、用 EXPLAIN 定位，而不是猜</h2>
+<pre><code>EXPLAIN SELECT * FROM dish
+WHERE category_id = 16 AND status = 1
+ORDER BY create_time DESC;</code></pre>
+
+<table>
+  <thead><tr><th>字段</th><th>关注点</th></tr></thead>
+  <tbody>
+    <tr><td><code>type</code></td><td>最好到 <code>ref</code>/<code>range</code>，出现 <code>ALL</code> 就是全表扫</td></tr>
+    <tr><td><code>key</code></td><td>实际用了哪个索引，NULL 表示没用索引</td></tr>
+    <tr><td><code>rows</code></td><td>预估扫描行数，越小越好</td></tr>
+    <tr><td><code>Extra</code></td><td>出现 <code>Using filesort</code>、<code>Using temporary</code> 要警惕</td></tr>
+  </tbody>
+</table>
+
+<h2>四、实践：分页和条件查询</h2>
+<p>菜品分页用了 PageHelper，本质是拦截 SQL 自动拼 <code>limit</code> 并额外查一次 <code>count</code>：</p>
+<pre><code>PageHelper.startPage(page, pageSize);
+Page&lt;DishVO&gt; page = dishMapper.pageQuery(dto);
+return new PageResult(page.getTotal(), page.getResult());</code></pre>
+<p>深分页（<code>limit 100000, 10</code>）会越翻越慢，常见优化是<strong>游标分页</strong>：<code>where id &gt; lastId order by id limit 10</code>。</p>
+
+<h2>五、几条能直接用的清单</h2>
+<ul>
+  <li>写 SQL 前先想清楚「走哪个索引」，别等慢了再补；</li>
+  <li>联合索引把区分度高、等值查询的列放左边；</li>
+  <li>金额、时间、状态这三个字段的类型最容易埋雷，建表时就要定死；</li>
+  <li>每个列表接口都该有 <code>order by</code>，否则分页结果可能重复或乱序。</li>
+</ul>
+
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

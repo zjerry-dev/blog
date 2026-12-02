@@ -2,11 +2,16 @@
 """生成个人博客静态站点（无需 Node，双击 index.html 即可查看）"""
 import os
 import shutil
+import sys
 
 ROOT = r"D:\develop\blog"
 
 # 是否展示文章：False = 只建框架，首页显示“整理中”，不生成文章页
-SHOW_POSTS = False
+SHOW_POSTS = True
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from posts_javase import JAVASE_POSTS  # noqa: E402
+from posts_springboot import SPRINGBOOT_POSTS  # noqa: E402
 
 SITE = {
     "name": "Jerry 的技术笔记",
@@ -14,7 +19,7 @@ SITE = {
     "desc": "Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录",
     "author": "Jerry",
     "email": "3313173753@qq.com",
-    "github": "https://github.com/your-name",
+    "github": "https://github.com/zjerry-dev",
 }
 
 NAV = """
@@ -324,12 +329,12 @@ public class WebSocketServer {
 
 POSTS.append({
     "slug": "sky-takeout-review",
-    "title": "苍穹外卖项目复盘：从需求拆解到前后端联调",
+    "title": "金凌外卖项目复盘：从需求拆解到前后端联调",
     "date": "2026-11-28",
     "tags": ["Spring Boot", "项目复盘", "后端"],
     "summary": "18 个模块、7 张核心表、JWT 鉴权、AOP 自动填充、Redis 缓存、WebSocket 推送 —— 一次完整的后端项目复盘。",
     "body": """
-<p>苍穹外卖是跟课程做的完整项目，也是我简历上的主项目。这篇不复述代码，只讲「架构怎么分层、模块怎么串、踩过什么坑」。</p>
+<p>金凌外卖是跟课程做的完整项目，也是我简历上的主项目。这篇不复述代码，只讲「架构怎么分层、模块怎么串、踩过什么坑」。</p>
 
 <h2>一、整体架构</h2>
 <pre><code>sky-take-out
@@ -455,6 +460,13 @@ POSTS.append({
 })
 
 
+_rest = POSTS[:]          # 原有 6 篇：MySQL / MyBatis / JPA / Redis / 金凌外卖 / 小程序
+POSTS = JAVASE_POSTS + _rest[:3] + SPRINGBOOT_POSTS + _rest[3:]
+
+for _i, _p in enumerate(POSTS, start=1):
+    _p["day"] = "Day %02d" % _i
+
+
 def fmt_tags(tags):
     return " · ".join(tags)
 
@@ -493,9 +505,9 @@ def build_index():
         for p in POSTS:
             cards.append(f"""
       <a class="post-card" href="posts/{p['slug']}.html">
+        <div class="post-meta"><span>{p.get('day', '')}</span><span>{fmt_tags(p['tags'])}</span></div>
         <h3>{p['title']}</h3>
         <p>{p['summary']}</p>
-        <div class="post-meta"><span>{p['date']}</span><span>{fmt_tags(p['tags'])}</span></div>
       </a>""")
         post_list = "".join(cards)
         count_text = f"共 {len(POSTS)} 篇"
@@ -503,7 +515,7 @@ def build_index():
     projects = """
       <div class="project-grid">
         <div class="project-card">
-          <h3>苍穹外卖（金凌外卖）</h3>
+          <h3>金凌外卖（金凌外卖）</h3>
           <p>Spring Boot + MyBatis + Redis + WebSocket 的外卖系统，含员工/分类/菜品/套餐/购物车/订单/支付/统计 8 大模块。</p>
           <div class="tags">Spring Boot · MyBatis · Redis · JWT</div>
         </div>
@@ -574,7 +586,7 @@ def build_posts():
 <article class="article">
   <div class="wrap">
     <div class="article-head">
-      <div class="post-meta"><span>{p['date']}</span><span>{fmt_tags(p['tags'])}</span></div>
+      <div class="post-meta"><span>{p.get('day', '')}</span><span>{fmt_tags(p['tags'])}</span></div>
       <h1>{p['title']}</h1>
     </div>
     <div class="article-body">
@@ -611,14 +623,14 @@ def build_about():
 
       <h2>项目</h2>
       <ul>
-        <li><strong>苍穹外卖</strong>：Spring Boot + MyBatis + Redis + WebSocket，含订单状态机、JWT 双端鉴权、统计报表。</li>
+        <li><strong>金凌外卖</strong>：Spring Boot + MyBatis + Redis + WebSocket，含订单状态机、JWT 双端鉴权、统计报表。</li>
         <li><strong>校园员工管理系统</strong>：MyBatis 动态 SQL、分页、批量操作。</li>
         <li><strong>校园商品库存系统</strong>：Spring Data JPA 实体映射与方法名派生查询。</li>
       </ul>
 
       <h2>联系</h2>
       <p>邮箱：<a href="mailto:3313173753@qq.com">3313173753@qq.com</a></p>
-      <p>GitHub：<a href="https://github.com/your-name" target="_blank">github.com/your-name</a>（记得替换成你的账号）</p>
+      <p>GitHub：<a href="https://github.com/zjerry-dev" target="_blank">github.com/zjerry-dev</a></p>
     </div>
   </div>
 </article>

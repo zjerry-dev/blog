@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyBatis 还是 JPA？用两个课程作业做对比</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 11</span><span>MyBatis · JPA · 选型</span></div>
+      <h1>MyBatis 还是 JPA？用两个课程作业做对比</h1>
+    </div>
+    <div class="article-body">
+
+<p>为了搞清楚「到底该用哪个」，我把同一个校园管理需求写了两遍：一个用 MyBatis（XML 手写 SQL），一个用 Spring Data JPA（实体 + Repository）。下面是真实感受。</p>
+
+<h2>一、代码量对比</h2>
+<table>
+  <thead><tr><th>维度</th><th>MyBatis</th><th>Spring Data JPA</th></tr></thead>
+  <tbody>
+    <tr><td>基础 CRUD</td><td>接口 + XML，每个方法都要写 SQL</td><td>继承 <code>JpaRepository</code>，零 SQL</td></tr>
+    <tr><td>条件查询</td><td>动态 SQL 灵活，但 XML 长</td><td>方法名派生 / <code>@Query</code> / Specification</td></tr>
+    <tr><td>关联查询</td><td>自己写 join，结果映射清晰</td><td><code>@OneToMany</code> 等注解，但有 N+1 风险</td></tr>
+    <tr><td>分页</td><td>PageHelper 插件</td><td><code>Pageable</code> 原生支持</td></tr>
+  </tbody>
+</table>
+
+<h2>二、JPA 用起来最爽的地方</h2>
+<pre><code>public interface ProductRepository extends JpaRepository&lt;Product, Long&gt; {
+    List&lt;Product&gt; findByCategoryAndPriceLessThan(String category, BigDecimal price);
+    Page&lt;Product&gt; findByNameContaining(String name, Pageable pageable);
+}</code></pre>
+<p>方法名即查询，简单条件查询几乎不用写 SQL，开发速度明显快。</p>
+
+<h2>三、JPA 让人头疼的地方</h2>
+<ul>
+  <li><strong>N+1 查询</strong>：<code>@OneToMany</code> 懒加载时，查 10 个订单会额外发 10 条 SQL；</li>
+  <li><strong>复杂 SQL 很难表达</strong>：多表聚合、窗口函数，写起来还不如直接 SQL；</li>
+  <li><strong>「魔法」太多</strong>：脏检查、级联、延迟加载，出问题时排查成本高。</li>
+</ul>
+<blockquote>课程作业里 <code>@ManyToOne</code> 默认是 EAGER，一不留神就把整张关联表拉出来，接口慢到几百毫秒。</blockquote>
+
+<h2>四、MyBatis 的取舍</h2>
+<p>SQL 完全自己控制，复杂查询和性能优化更直接；代价是<strong>每个查询都要写 SQL、维护 XML</strong>，字段一改要同步改 XML，容易漏。</p>
+
+<h2>五、我的结论</h2>
+<ul>
+  <li><strong>业务简单、实体关系清晰</strong>（后台管理、课程作业）→ JPA 更省事；</li>
+  <li><strong>报表、多表统计、性能敏感</strong> → MyBatis 更可控；</li>
+  <li>公司里常见组合：<strong>JPA 做基础 CRUD + MyBatis 写复杂查询</strong>，两者并不冲突。</li>
+</ul>
+<p>写进简历时我会这么描述：<em>「同时具备 MyBatis 手写 SQL 与 Spring Data JPA 实体映射的实践经验，能根据业务复杂度选型」</em>。</p>
+
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Java 基础语法与数据类型：从八种基本类型到自动拆箱</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 01</span><span>JavaSE · 基础语法</span></div>
+      <h1>Java 基础语法与数据类型：从八种基本类型到自动拆箱</h1>
+    </div>
+    <div class="article-body">
+
+<p>JavaSE 的第一天，重点不是背语法，而是搞清楚几个「看起来会、其实会错」的点。这篇记录我当时真正卡住的地方。</p>
+
+<h2>一、八种基本类型</h2>
+<table>
+  <thead><tr><th>类型</th><th>字节</th><th>范围/说明</th></tr></thead>
+  <tbody>
+    <tr><td>byte</td><td>1</td><td>-128 ~ 127</td></tr>
+    <tr><td>short</td><td>2</td><td>-32768 ~ 32767</td></tr>
+    <tr><td>int</td><td>4</td><td>默认整型，约 ±21 亿</td></tr>
+    <tr><td>long</td><td>8</td><td>字面量要加 <code>L</code></td></tr>
+    <tr><td>float</td><td>4</td><td>字面量要加 <code>f</code></td></tr>
+    <tr><td>double</td><td>8</td><td>默认浮点，有精度问题</td></tr>
+    <tr><td>char</td><td>2</td><td>Unicode 字符</td></tr>
+    <tr><td>boolean</td><td>1</td><td>true / false</td></tr>
+  </tbody>
+</table>
+
+<h2>二、包装类与「缓存陷阱」</h2>
+<pre><code>Integer a = 127, b = 127;
+System.out.println(a == b);   // true
+
+Integer c = 128, d = 128;
+System.out.println(c == d);   // false</code></pre>
+<p>原因：<code>Integer.valueOf()</code> 缓存了 <strong>-128 ~ 127</strong>，在这个范围内返回同一个对象；超出范围就 new 新对象，<code>==</code> 比的是引用，自然 false。</p>
+<blockquote>结论：包装类比较永远用 <code>equals</code>，不要用 <code>==</code>。</blockquote>
+
+<h2>三、String 为什么「看起来能改」</h2>
+<pre><code>String s = "abc";
+s = s + "d";          // 不是修改原对象，而是新建 "abcd"</code></pre>
+<ul>
+  <li><code>String</code> 是 <code>final</code> 的，内容不可变；</li>
+  <li>字符串字面量存在<strong>常量池</strong>，相同字面量复用同一个对象；</li>
+  <li>频繁拼接用 <code>StringBuilder</code>（单线程）或 <code>StringBuffer</code>（线程安全）。</li>
+</ul>
+
+<h2>四、== 和 equals 的区别</h2>
+<ul>
+  <li><code>==</code>：基本类型比值，引用类型比<strong>地址</strong>；</li>
+  <li><code>equals</code>：默认也是比地址，但 String、Integer 等重写成了比值/内容。</li>
+</ul>
+
+<h2>五、类型转换的坑</h2>
+<pre><code>int a = 10;
+long b = a;            // 自动提升，安全
+int c = (int) 3.99;    // 3，直接截断小数，不是四舍五入
+System.out.println(0.1 + 0.2);   // 0.30000000000000004</code></pre>
+<p><strong>浮点数不能用于金额计算</strong>，这是我在项目里踩过的：</p>
+<pre><code>BigDecimal price = new BigDecimal("0.1").add(new BigDecimal("0.2")); // 0.3</code></pre>
+
+<h2>六、小结</h2>
+<ul>
+  <li>包装类比较用 <code>equals</code>；</li>
+  <li>String 不可变，拼接用 StringBuilder；</li>
+  <li>金额用 <code>BigDecimal</code>，别用 double；</li>
+  <li>强制类型转换会截断，不会四舍五入。</li>
+</ul>
+
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

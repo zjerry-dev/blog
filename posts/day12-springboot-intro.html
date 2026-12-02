@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spring Boot 入门：starter、自动配置和配置文件</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 12</span><span>Spring Boot · 自动配置</span></div>
+      <h1>Spring Boot 入门：starter、自动配置和配置文件</h1>
+    </div>
+    <div class="article-body">
+
+<p>写第一个 Spring Boot 项目时，最疑惑的是：<strong>为什么加个依赖、写个注解，Tomcat 就起来了？</strong>这篇把这件事讲清楚。</p>
+
+<h2>一、Spring Boot 解决了什么问题</h2>
+<p>以前用 Spring MVC，要手动配 <code>web.xml</code>、<code>DispatcherServlet</code>、<code>ViewResolver</code>、数据源，一个项目光配置就几百行。<strong>Spring Boot 的核心就两件事</strong>：</p>
+<ul>
+  <li><strong>依赖管理</strong>：starter 把一组兼容版本的依赖打包给你；</li>
+  <li><strong>自动配置</strong>：根据 classpath 里有什么，自动装配对应的 Bean。</li>
+</ul>
+
+<h2>二、starter 是什么</h2>
+<pre><code>&lt;dependency&gt;
+    &lt;groupId&gt;org.springframework.boot&lt;/groupId&gt;
+    &lt;artifactId&gt;spring-boot-starter-web&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+<p>它本身几乎不含代码，只是把 <code>spring-web</code>、<code>spring-webmvc</code>、<code>tomcat-embed</code>、<code>jackson</code> 等依赖聚合进来，<strong>并且版本由父 POM 统一管理</strong>，不用再操心版本冲突。</p>
+
+<h2>三、自动配置：@SpringBootApplication 拆开看</h2>
+<pre><code>@SpringBootApplication
+public class SkyApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(SkyApplication.class, args);
+    }
+}</code></pre>
+<p>它是一个组合注解：</p>
+<table>
+  <thead><tr><th>注解</th><th>作用</th></tr></thead>
+  <tbody>
+    <tr><td><code>@SpringBootConfiguration</code></td><td>本质是 <code>@Configuration</code>，声明配置类</td></tr>
+    <tr><td><code>@EnableAutoConfiguration</code></td><td><strong>开启自动配置</strong>，核心</td></tr>
+    <tr><td><code>@ComponentScan</code></td><td>扫描当前包及子包的组件</td></tr>
+  </tbody>
+</table>
+<p>自动配置的加载过程：</p>
+<ol>
+  <li>启动时读取 <code>META-INF/spring.factories</code>（2.7）或 <code>AutoConfiguration.imports</code>（3.x）；</li>
+  <li>拿到一组自动配置类，例如 <code>DataSourceAutoConfiguration</code>；</li>
+  <li>用 <code>@ConditionalOnClass</code>、<code>@ConditionalOnMissingBean</code> 等条件判断决定是否生效；</li>
+  <li>生效的配置类把 Bean 注册进容器。</li>
+</ol>
+<blockquote>所以「引入 <code>spring-boot-starter-data-redis</code> 就自动有了 RedisTemplate」——因为条件判断发现 classpath 里有 Redis 的类。</blockquote>
+
+<h2>四、配置文件：yml 比 properties 好在哪</h2>
+<pre><code>server:
+  port: 8080
+
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/sky_take_out
+    username: root
+    password: 123456
+
+sky:
+  oss:
+    endpoint: oss-cn-beijing.aliyuncs.com
+    bucket-name: sky-takeout</code></pre>
+<p>yml 有层级，重复前缀不用反复写；但<strong>冒号后必须有空格</strong>，缩进必须用空格不能用 Tab。</p>
+
+<h2>五、把配置绑定到 Java 对象</h2>
+<pre><code>@Component
+@ConfigurationProperties(prefix = "sky.oss")
+@Data
+public class OssProperties {
+    private String endpoint;
+    private String bucketName;
+}
+
+// 用的时候直接注入
+@Autowired
+private OssProperties ossProperties;</code></pre>
+<p><code>@ConfigurationProperties</code> 支持<strong>松散绑定</strong>（<code>bucket-name</code> 能绑到 <code>bucketName</code>），比 <code>@Value</code> 更适合一组配置。</p>
+
+<h2>六、多环境 profile</h2>
+<pre><code>application.yml          # 公共配置
+application-dev.yml      # 开发环境
+application-prod.yml     # 生产环境
+
+# application.yml 里指定
+spring:
+  profiles:
+    active: dev</code></pre>
+<p>启动时也可以用 <code>--spring.profiles.active=prod</code> 覆盖，打包一次多处部署。</p>
+
+<h2>七、启动流程（面试常问）</h2>
+<ol>
+  <li><code>SpringApplication.run</code> 创建应用上下文；</li>
+  <li>准备环境（加载配置文件、系统变量）；</li>
+  <li>打印 Banner；</li>
+  <li>创建 <code>AnnotationConfigServletWebServerApplicationContext</code>；</li>
+  <li>刷新容器：注册 Bean、执行自动配置、启动内嵌 Tomcat；</li>
+  <li>发布 <code>ApplicationReadyEvent</code>。</li>
+</ol>
+
+<h2>八、小结</h2>
+<ul>
+  <li>starter = 依赖聚合 + 版本管理；</li>
+  <li>自动配置 = 条件装配，核心是 <code>@ConditionalOnXxx</code>；</li>
+  <li>一组配置用 <code>@ConfigurationProperties</code>，不要散落一堆 <code>@Value</code>；</li>
+  <li>环境差异放 profile，不要把密码写死在主配置里。</li>
+</ul>
+
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

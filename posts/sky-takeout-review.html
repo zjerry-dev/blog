@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>金凌外卖项目复盘：从需求拆解到前后端联调</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 16</span><span>Spring Boot · 项目复盘 · 后端</span></div>
+      <h1>金凌外卖项目复盘：从需求拆解到前后端联调</h1>
+    </div>
+    <div class="article-body">
+
+<p>金凌外卖是跟课程做的完整项目，也是我简历上的主项目。这篇不复述代码，只讲「架构怎么分层、模块怎么串、踩过什么坑」。</p>
+
+<h2>一、整体架构</h2>
+<pre><code>sky-take-out
+├── sky-common   工具类、常量、异常、配置属性
+├── sky-pojo     entity / dto / vo
+└── sky-server   controller / service / mapper / config / task</code></pre>
+<p>三层职责：</p>
+<ul>
+  <li><strong>Controller</strong>：接收参数、校验、调 Service、返回 <code>Result</code>；</li>
+  <li><strong>Service</strong>：业务规则、事务边界；</li>
+  <li><strong>Mapper</strong>：SQL，XML 与接口分离。</li>
+</ul>
+
+<h2>二、核心表关系</h2>
+<pre><code>category 1──N dish         （分类管菜品）
+category 1──N setmeal      （分类管套餐）
+setmeal  N──N dish         （setmeal_dish 中间表，存份数）
+dish     1──N dish_flavor  （口味）
+user     1──N shopping_cart
+user     1──N orders 1──N order_detail</code></pre>
+<blockquote>「套餐包含哪些菜」不能只存菜品 id，要在中间表存 <code>name/price/copies</code> 快照——否则菜品改价会篡改历史订单。</blockquote>
+
+<h2>三、模块清单</h2>
+<table>
+  <thead><tr><th>模块</th><th>关键点</th></tr></thead>
+  <tbody>
+    <tr><td>员工管理</td><td>登录、JWT 签发、密码 MD5</td></tr>
+    <tr><td>分类管理</td><td>删除前校验是否被菜品/套餐引用</td></tr>
+    <tr><td>菜品管理</td><td>口味批量插入、起售停售、图片上传 OSS</td></tr>
+    <tr><td>套餐管理</td><td>关联表「先删后插」、起售校验菜品状态</td></tr>
+    <tr><td>购物车</td><td>同菜品同口味累加，数量为 1 时删除行</td></tr>
+    <tr><td>订单</td><td>状态机、下单事务、明细快照</td></tr>
+    <tr><td>统计报表</td><td>营业额/用户/订单/销量 Top10</td></tr>
+  </tbody>
+</table>
+
+<h2>四、订单状态机（最容易答错的点）</h2>
+<pre><code>1 待付款 ──支付──► 2 待接单 ──接单──► 3 待派送 ──派送──► 4 派送中 ──完成──► 5 已完成
+   │                  │
+   └──取消──► 6 已取消 └──拒单──► 6 已取消（已支付则退款）</code></pre>
+<p>五个操作实现上共用同一个动态 <code>&lt;update&gt;</code>，每次只 set 变化字段。关键是<strong>每个操作都要校验前置状态</strong>，否则连点两次「接单」会把状态改乱。</p>
+
+<h2>五、几个值得写进简历的技术点</h2>
+<ul>
+  <li><strong>JWT 双端鉴权</strong>：管理端 <code>token</code>、用户端 <code>authentication</code> 两套拦截器，放行白名单；</li>
+  <li><strong>AOP 自动填充</strong>：自定义 <code>@AutoFill</code> 注解 + 切面，统一填 <code>create_time/update_user</code>；</li>
+  <li><strong>全局异常处理</strong>：自定义业务异常 + <code>@RestControllerAdvice</code>，统一返回 <code>{code, msg}</code>；</li>
+  <li><strong>Redis 缓存 + 定时任务</strong>：菜品缓存前缀清理、超时订单每分钟扫描；</li>
+  <li><strong>WebSocket 来单提醒</strong>：支付成功推送 type=1，用户催单推送 type=2。</li>
+</ul>
+
+<h2>六、踩过的坑（真实）</h2>
+<ul>
+  <li>MyBatis XML 里重复的 <code>&lt;select id="list"&gt;</code> 导致<strong>整个应用启动失败</strong>；</li>
+  <li>两台机器/两个目录的小程序副本，改 A 跑 B，怎么改都不生效；</li>
+  <li>下单金额直接用前端传的值，<strong>被篡改风险</strong>，后来改成后端按购物车重算；</li>
+  <li>微信支付没配商户号，<code>WeChatPayUtil</code> 直接 NPE，加了「未配置则模拟支付」的分支。</li>
+</ul>
+
+<h2>七、复盘结论</h2>
+<p>这个项目最大的收获不是写了多少接口，而是理解了<strong>「业务规则要落在服务端」</strong>：前端校验只防手滑，后端校验才防数据错乱。另外，联调阶段的问题八成出在<strong>环境</strong>（端口、域名、缓存），而不是代码。</p>
+
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

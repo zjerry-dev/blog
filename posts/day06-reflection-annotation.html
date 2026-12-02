@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>反射与注解：Spring 能「自动」帮你做事的原因</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 06</span><span>JavaSE · 反射 · 注解</span></div>
+      <h1>反射与注解：Spring 能「自动」帮你做事的原因</h1>
+    </div>
+    <div class="article-body">
+
+<p>学完反射和注解，很多框架的「魔法」就不神秘了：Spring 扫描注解、MyBatis 映射接口、Jackson 序列化，底层都是反射。</p>
+
+<h2>一、拿到 Class 对象的三种方式</h2>
+<pre><code>Class&lt;?&gt; c1 = User.class;              // 类字面量
+Class&lt;?&gt; c2 = new User().getClass();   // 对象
+Class&lt;?&gt; c3 = Class.forName("com.sky.entity.User");  // 全限定名</code></pre>
+
+<h2>二、反射调用方法、读写字段</h2>
+<pre><code>Class&lt;?&gt; clazz = User.class;
+Object user = clazz.getDeclaredConstructor().newInstance();
+
+Method setName = clazz.getMethod("setName", String.class);
+setName.invoke(user, "Tom");
+
+Field field = clazz.getDeclaredField("name");
+field.setAccessible(true);         // 私有字段要开权限
+System.out.println(field.get(user));</code></pre>
+
+<h2>三、自定义注解 + 反射 = 简易 IOC</h2>
+<pre><code>@Retention(RetentionPolicy.RUNTIME)   // 必须 RUNTIME，反射才能读到
+@Target(ElementType.FIELD)
+public @interface Autowired { }
+
+public class Container {
+    public static Object create(Class&lt;?&gt; clazz) throws Exception {
+        Object obj = clazz.getDeclaredConstructor().newInstance();
+        for (Field f : clazz.getDeclaredFields()) {
+            if (f.isAnnotationPresent(Autowired.class)) {
+                f.setAccessible(true);
+                f.set(obj, create(f.getType()));   // 递归注入
+            }
+        }
+        return obj;
+    }
+}</code></pre>
+<p>Spring 的 <code>@Autowired</code> 本质上就是「扫描字段上的注解 → 从容器里找到实例 → 反射 set 进去」。</p>
+
+<h2>四、注解的三个元注解</h2>
+<table>
+  <thead><tr><th>元注解</th><th>作用</th></tr></thead>
+  <tbody>
+    <tr><td><code>@Retention</code></td><td>保留到哪：SOURCE / CLASS / <strong>RUNTIME</strong></td></tr>
+    <tr><td><code>@Target</code></td><td>能标在哪：TYPE / FIELD / METHOD / PARAMETER</td></tr>
+    <tr><td><code>@Documented</code></td><td>是否进 javadoc</td></tr>
+  </tbody>
+</table>
+<blockquote>自定义注解如果要在运行时通过反射读取，<code>@Retention</code> 必须写 <code>RUNTIME</code>，否则读不到，这是最常见的坑。</blockquote>
+
+<h2>五、反射的性能与边界</h2>
+<ul>
+  <li>反射比直接调用慢（有方法查找和权限检查），但框架只在启动/首次调用时用；</li>
+  <li><code>setAccessible(true)</code> 在 JDK 17 模块化下对某些包会受限；</li>
+  <li>不要在业务的热点路径里频繁反射。</li>
+</ul>
+
+<h2>六、小结</h2>
+<ul>
+  <li>Class 对象是反射的入口；</li>
+  <li>注解只是「标记」，真正干活的是读取注解的代码；</li>
+  <li>Spring / MyBatis / Jackson 的「自动」都建立在反射之上。</li>
+</ul>
+
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

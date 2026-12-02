@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spring Boot 进阶：IOC、AOP、事务与自动填充</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 14</span><span>Spring Boot · AOP · 事务</span></div>
+      <h1>Spring Boot 进阶：IOC、AOP、事务与自动填充</h1>
+    </div>
+    <div class="article-body">
+
+<p>IOC 和 AOP 是 Spring 的两条腿。这篇用项目里的「自动填充」当例子，把 AOP 落到实处。</p>
+
+<h2>一、IOC 与 DI</h2>
+<p><strong>IOC</strong>（控制反转）：对象的创建权交给容器。<strong>DI</strong>（依赖注入）：容器把依赖塞给你。</p>
+<pre><code>@Service
+public class DishServiceImpl implements DishService { }
+
+@RestController
+public class DishController {
+    @Autowired private DishService dishService;              // 字段注入
+    // 或构造器注入（推荐）
+    private final DishService dishService;
+    public DishController(DishService dishService) { this.dishService = dishService; }
+}</code></pre>
+<blockquote>构造器注入能保证依赖不为 null、便于单元测试，Spring 官方推荐；字段注入写起来快，但隐藏依赖。</blockquote>
+
+<h2>二、Bean 的作用域与生命周期</h2>
+<table>
+  <thead><tr><th>作用域</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>singleton（默认）</td><td>容器里只有一个实例</td></tr>
+    <tr><td>prototype</td><td>每次获取都新建</td></tr>
+    <tr><td>request / session</td><td>Web 环境</td></tr>
+  </tbody>
+</table>
+<p>生命周期：实例化 → 属性注入 → <code>@PostConstruct</code> → 使用 → <code>@PreDestroy</code>。</p>
+<blockquote><strong>单例 Bean 不要存可变状态</strong>，否则并发下会互相覆盖。</blockquote>
+
+<h2>三、AOP：把「和业务无关但都要做」的事抽出来</h2>
+<p>项目里每个表的 <code>create_time</code>、<code>update_time</code>、<code>create_user</code>、<code>update_user</code> 都要填，如果每个 Service 手写，代码会到处都是重复。</p>
+<pre><code>@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.METHOD)
+public @interface AutoFill {
+    OperationType value();   // INSERT 或 UPDATE
+}</code></pre>
+<pre><code>@Aspect
+@Component
+public class AutoFillAspect {
+
+    @Pointcut("execution(* com.sky.mapper.*.*(..)) &amp;&amp; @annotation(com.sky.annotation.AutoFill)")
+    public void pt() { }
+
+    @Before("pt()")
+    public void before(JoinPoint joinPoint) throws Exception {
+        Object[] args = joinPoint.getArgs();
+        Object entity = args[0];
+        AutoFill autoFill = ((MethodSignature) joinPoint.getSignature())
+                .getMethod().getAnnotation(AutoFill.class);
+
+        LocalDateTime now = LocalDateTime.now();
+        Long userId = BaseContext.getCurrentId();
+
+        Method setUpdateTime = entity.getClass().getMethod("setUpdateTime", LocalDateTime.class);
+        setUpdateTime.invoke(entity, now);
+
+        if (autoFill.value() == OperationType.INSERT) {
+            entity.getClass().getMethod("setCreateTime", LocalDateTime.class).invoke(entity, now);
+            entity.getClass().getMethod("setCreateUser", Long.class).invoke(entity, userId);
+        }
+        entity.getClass().getMethod("setUpdateUser", Long.class).invoke(entity, userId);
+    }
+}</code></pre>
+<p><strong>核心要素</strong>：</p>
+<ul>
+  <li><code>@Pointcut</code>：切点，这里切「mapper 包下带 @AutoFill 的方法」；</li>
+  <li><code>@Before</code>：在方法执行前改参数；</li>
+  <li><code>joinPoint.getArgs()</code>：拿到方法参数，改完直接生效（同一个对象引用）。</li>
+</ul>
+
+<h2>四、事务：@Transactional 为什么有时不生效</h2>
+<pre><code>@Transactional
+public void saveWithDishes(DishDTO dto) {
+    dishMapper.insert(dish);
+    dishFlavorMapper.insertBatch(flavors);
+}</code></pre>
+<table>
+  <thead><tr><th>失效场景</th><th>原因</th></tr></thead>
+  <tbody>
+    <tr><td>同类内部调用</td><td>绕过了代理，注解不生效</td></tr>
+    <tr><td>方法不是 public</td><td>Spring 代理无法拦截</td></tr>
+    <tr><td>异常被 catch 掉</td><td>没有抛出去，事务不会回滚</td></tr>
+    <tr><td>抛的是受检异常</td><td>默认只回滚 <code>RuntimeException</code></td></tr>
+    <tr><td>类没被 Spring 管理</td><td>new 出来的对象没有代理</td></tr>
+  </tbody>
+</table>
+<pre><code>@Transactional(rollbackFor = Exception.class)   // 受检异常也回滚</code></pre>
+
+<h2>五、传播行为</h2>
+<table>
+  <thead><tr><th>传播级别</th><th>含义</th></tr></thead>
+  <tbody>
+    <tr><td>REQUIRED（默认）</td><td>有事务就加入，没有就新建</td></tr>
+    <tr><td>REQUIRES_NEW</td><td>挂起当前事务，自己新建一个</td></tr>
+    <tr><td>NESTED</td><td>嵌套事务，可单独回滚</td></tr>
+    <tr><td>SUPPORTS / NOT_SUPPORTED</td><td>有就加入 / 不要事务</td></tr>
+  </tbody>
+</table>
+
+<h2>六、小结</h2>
+<ul>
+  <li>依赖抽象，构造器注入；</li>
+  <li>AOP 用来自动填充、日志、权限，切点要写准；</li>
+  <li>事务注意代理边界，内部调用不生效；</li>
+  <li>受检异常要显式 <code>rollbackFor</code>。</li>
+</ul>
+
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

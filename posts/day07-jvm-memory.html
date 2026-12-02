@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JVM 内存结构与垃圾回收：一次 OOM 之后的补课</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 07</span><span>JavaSE · JVM</span></div>
+      <h1>JVM 内存结构与垃圾回收：一次 OOM 之后的补课</h1>
+    </div>
+    <div class="article-body">
+
+<p>平时写代码碰不到 JVM，直到程序报 <code>OutOfMemoryError</code> 才回头补。这篇记录内存结构和几个排查手段。</p>
+
+<h2>一、运行时内存区域</h2>
+<table>
+  <thead><tr><th>区域</th><th>存什么</th><th>是否共享</th></tr></thead>
+  <tbody>
+    <tr><td>堆 Heap</td><td>对象实例、数组</td><td>线程共享</td></tr>
+    <tr><td>虚拟机栈</td><td>局部变量、方法调用栈帧</td><td>线程私有</td></tr>
+    <tr><td>本地方法栈</td><td>native 方法</td><td>线程私有</td></tr>
+    <tr><td>方法区（元空间）</td><td>类元信息、常量、静态变量</td><td>线程共享</td></tr>
+    <tr><td>程序计数器</td><td>当前执行的字节码行号</td><td>线程私有</td></tr>
+  </tbody>
+</table>
+
+<h2>二、对象在堆里怎么放</h2>
+<ul>
+  <li>新对象一般进 <strong>Eden</strong>；</li>
+  <li>Minor GC 后存活的对象进 <strong>Survivor</strong>（S0/S1 复制算法）；</li>
+  <li>熬过多次 GC（默认 15 岁）进 <strong>老年代</strong>；</li>
+  <li>大对象可能直接进老年代。</li>
+</ul>
+
+<h2>三、怎么判断对象「死了」</h2>
+<p>主流用<strong>可达性分析</strong>：从 GC Roots（栈上引用、静态变量、常量等）出发，走不到的就可回收。<strong>不是引用计数</strong>——循环引用时引用计数会泄漏。</p>
+
+<h2>四、常见垃圾回收器</h2>
+<table>
+  <thead><tr><th>回收器</th><th>特点</th></tr></thead>
+  <tbody>
+    <tr><td>Serial</td><td>单线程，适合小内存客户端</td></tr>
+    <tr><td>Parallel</td><td>吞吐量优先，JDK 8 默认</td></tr>
+    <tr><td>CMS</td><td>低停顿，已废弃</td></tr>
+    <tr><td>G1</td><td>JDK 9+ 默认，可预测停顿</td></tr>
+    <tr><td>ZGC</td><td>超低停顿，大堆场景</td></tr>
+  </tbody>
+</table>
+
+<h2>五、OOM 排查思路</h2>
+<pre><code># 1. 导出堆快照
+jmap -dump:format=b,file=heap.hprof &lt;pid&gt;
+
+# 2. 看 GC 情况
+jstat -gcutil &lt;pid&gt; 1000
+
+# 3. 用 MAT / VisualVM 分析 hprof，找占用最大的对象</code></pre>
+<p>常见原因：</p>
+<ul>
+  <li>集合只增不减（缓存没设上限）；</li>
+  <li>线程池队列无界，任务堆积；</li>
+  <li>一次把大文件读进内存。</li>
+</ul>
+
+<h2>六、和代码直接相关的几条</h2>
+<ul>
+  <li>缓存一定要有容量上限和过期时间；</li>
+  <li>流式处理大文件，不要 <code>readAllBytes</code>；</li>
+  <li>避免在循环里反复创建大对象；</li>
+  <li>关注 <code>ThreadLocal</code> 用完没 remove，会内存泄漏。</li>
+</ul>
+
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

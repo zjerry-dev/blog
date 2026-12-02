@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>面向对象：封装、继承、多态，以及接口和抽象类的取舍</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 02</span><span>JavaSE · 面向对象</span></div>
+      <h1>面向对象：封装、继承、多态，以及接口和抽象类的取舍</h1>
+    </div>
+    <div class="article-body">
+
+<p>面向对象的概念不难，难的是「什么时候用接口、什么时候用抽象类」这类判断题。这篇把概念落到代码上。</p>
+
+<h2>一、封装：把字段藏起来</h2>
+<pre><code>public class Order {
+    private BigDecimal amount;
+
+    public BigDecimal getAmount() { return amount; }
+
+    public void setAmount(BigDecimal amount) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) &lt; 0) {
+            throw new IllegalArgumentException("金额不能为负");
+        }
+        this.amount = amount;
+    }
+}</code></pre>
+<p>封装的价值不在 getter/setter，而在<strong>「赋值时可以校验」</strong>——非法状态在入口就被挡住。</p>
+
+<h2>二、继承：is-a 关系，别为了复用而继承</h2>
+<pre><code>public class Dish { protected String name; }
+public class Setmeal extends Dish { }   // 套餐 is-a 菜品？语义上不成立</code></pre>
+<p>继承应该表达「是一种」。套餐和菜品更像「组合」关系，硬继承会把菜品的方法带到套餐上，后面很难拆。</p>
+
+<h2>三、多态：父类引用指向子类对象</h2>
+<pre><code>List&lt;String&gt; list = new ArrayList&lt;&gt;();
+list = new LinkedList&lt;&gt;();     // 换实现，调用方代码不变</code></pre>
+<p>项目里到处是这种写法：<code>Service</code> 定义接口，<code>ServiceImpl</code> 实现，Controller 依赖接口。换实现不用改调用方，这也是 Spring 依赖注入的基础。</p>
+
+<h2>四、重载 vs 重写</h2>
+<table>
+  <thead><tr><th></th><th>重载 Overload</th><th>重写 Override</th></tr></thead>
+  <tbody>
+    <tr><td>发生位置</td><td>同一个类</td><td>子类重写父类</td></tr>
+    <tr><td>方法名</td><td>相同</td><td>相同</td></tr>
+    <tr><td>参数</td><td><strong>必须不同</strong></td><td>必须相同</td></tr>
+    <tr><td>返回值</td><td>无所谓</td><td>相同或子类（协变）</td></tr>
+  </tbody>
+</table>
+<p><strong>只改返回值不算重载</strong>，编译直接报错。</p>
+
+<h2>五、接口 vs 抽象类</h2>
+<table>
+  <thead><tr><th>维度</th><th>接口</th><th>抽象类</th></tr></thead>
+  <tbody>
+    <tr><td>多继承</td><td>可以 implements 多个</td><td>只能 extends 一个</td></tr>
+    <tr><td>成员变量</td><td>默认 public static final</td><td>可以有普通字段</td></tr>
+    <tr><td>构造方法</td><td>没有</td><td>有</td></tr>
+    <tr><td>适用</td><td>定义「能力/契约」</td><td>抽取「公共实现」</td></tr>
+  </tbody>
+</table>
+<blockquote>经验：优先用接口；只有确实要复用代码、且存在 is-a 关系时才用抽象类。</blockquote>
+
+<h2>六、final / static 的正确姿势</h2>
+<ul>
+  <li><code>final</code> 修饰类 → 不能被继承；修饰方法 → 不能被重写；修饰变量 → 只能赋值一次；</li>
+  <li><code>static</code> 属于类，不属于对象；工具方法用 static，状态不要用 static（并发下会互相污染）。</li>
+</ul>
+
+<h2>七、小结</h2>
+<ul>
+  <li>封装的本质是「守住合法状态」；</li>
+  <li>继承表达 is-a，组合表达 has-a，多数场景组合更灵活；</li>
+  <li>多态让调用方依赖抽象，这是后面 Spring 的基础；</li>
+  <li>接口定契约，抽象类抽公共实现。</li>
+</ul>
+
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

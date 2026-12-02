@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyBatis 动态 SQL：从手写 CRUD 到分页与批量</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 10</span><span>MyBatis · Java · 持久层</span></div>
+      <h1>MyBatis 动态 SQL：从手写 CRUD 到分页与批量</h1>
+    </div>
+    <div class="article-body">
+
+<p>MyBatis 是我第一个系统学的持久层框架。它把 SQL 写在 XML 里，Java 只管方法和参数，调试时 SQL 一眼能看懂，这点比全自动 ORM 更直观。</p>
+
+<h2>一、先分清 #{} 和 ${}</h2>
+<table>
+  <thead><tr><th>写法</th><th>原理</th><th>用途</th></tr></thead>
+  <tbody>
+    <tr><td><code>#{}</code></td><td>预编译占位符 <code>?</code></td><td>所有参数值，能防 SQL 注入</td></tr>
+    <tr><td><code>${}</code></td><td>字符串直接拼接</td><td>表名、排序字段等无法预编译的场景</td></tr>
+  </tbody>
+</table>
+<blockquote>能不用 <code>${}</code> 就不用。前端传 <code>order by ${sort}</code> 是经典注入点。</blockquote>
+
+<h2>二、动态 SQL 四件套</h2>
+<pre><code>&lt;select id="pageQuery" parameterType="com.sky.dto.DishPageQueryDTO"
+        resultType="com.sky.entity.Dish"&gt;
+  select * from dish
+  &lt;where&gt;
+    &lt;if test="name != null and name != ''"&gt;
+      and name like concat('%', #{name}, '%')
+    &lt;/if&gt;
+    &lt;if test="categoryId != null"&gt;
+      and category_id = #{categoryId}
+    &lt;/if&gt;
+    &lt;if test="status != null"&gt;
+      and status = #{status}
+    &lt;/if&gt;
+  &lt;/where&gt;
+  order by create_time desc
+&lt;/select&gt;</code></pre>
+
+<ul>
+  <li><code>&lt;where&gt;</code> 自动去掉开头多余的 <code>and</code>；</li>
+  <li><code>&lt;set&gt;</code> 自动去掉结尾多余的逗号，配合 <code>&lt;if&gt;</code> 做「只更新非空字段」；</li>
+  <li><code>&lt;foreach&gt;</code> 拼 <code>in (...)</code> 或批量 <code>values</code>；</li>
+  <li><code>&lt;if&gt;</code> 是最常用的，本质就是字符串拼接。</li>
+</ul>
+
+<h2>三、批量插入与主键回填</h2>
+<pre><code>&lt;insert id="insertBatch"&gt;
+  insert into setmeal_dish (setmeal_id, dish_id, name, price, copies)
+  values
+  &lt;foreach collection="setmealDishes" item="sd" separator=","&gt;
+    (#{sd.setmealId}, #{sd.dishId}, #{sd.name}, #{sd.price}, #{sd.copies})
+  &lt;/foreach&gt;
+&lt;/insert&gt;</code></pre>
+<p>需要拿到自增主键时，加两个属性：</p>
+<pre><code>&lt;insert id="insert" useGeneratedKeys="true" keyProperty="id"&gt;</code></pre>
+
+<h2>四、启动就崩的两个坑</h2>
+<p><strong>坑 1：XML 的 namespace 或 id 写错</strong>，调用时报 <code>Invalid bound statement (not found)</code>。三件套必须对齐：</p>
+<pre><code>接口方法名 list  ==  XML &lt;select id="list"&gt;  ==  namespace com.sky.mapper.DishMapper</code></pre>
+
+<p><strong>坑 2：同一个 namespace 下有重复 id</strong>，启动直接失败：</p>
+<pre><code>Mapped Statements collection already contains value for com.sky.mapper.SetmealMapper.list</code></pre>
+<p>我遇到过两次：一次是 XML 里留了个空的 <code>&lt;select id="list"&gt;</code>，一次是复制粘贴把整段 SQL 贴进了另一个文件。教训是<strong>复制 SQL 段落时先搜一遍 id 有没有重复</strong>。</p>
+
+<h2>五、分页：PageHelper 怎么工作的</h2>
+<pre><code>PageHelper.startPage(page, pageSize);
+Page&lt;DishVO&gt; page = dishMapper.pageQuery(dto);</code></pre>
+<p>它用拦截器在 SQL 执行前改写语句：先查 <code>count(*)</code>，再拼 <code>limit offset, size</code>。所以：</p>
+<ul>
+  <li><code>startPage</code> 必须紧挨着查询方法，中间不能插别的查询；</li>
+  <li>返回类型写成 <code>Page&lt;T&gt;</code> 才能拿到 <code>total</code>。</li>
+</ul>
+
+<h2>六、和 JPA 的选择</h2>
+<p>MyBatis 适合「SQL 复杂、要精细控制」的场景；JPA 适合「实体关系清晰、CRUD 为主」的场景。下一篇会拿两个真实作业做对比。</p>
+
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

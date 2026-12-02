@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redis 在项目里的四种用法：缓存、分布式锁、定时任务、消息推送</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 15</span><span>Redis · Spring Cache · WebSocket</span></div>
+      <h1>Redis 在项目里的四种用法：缓存、分布式锁、定时任务、消息推送</h1>
+    </div>
+    <div class="article-body">
+
+<p>Redis 我一开始只当成「存个 key 拿个 value」，真正在项目里用起来才发现，难点不在命令，而在<strong>什么时候清缓存、清哪些</strong>。</p>
+
+<h2>一、配置：别让 key 变成乱码</h2>
+<pre><code>@Bean
+public RedisTemplate redisTemplate(RedisConnectionFactory factory) {
+    RedisTemplate template = new RedisTemplate();
+    template.setConnectionFactory(factory);
+    template.setKeySerializer(new StringRedisSerializer());
+    return template;
+}</code></pre>
+<p>默认是 JDK 序列化，key 在 <code>redis-cli</code> 里是二进制乱码；设置 <code>StringRedisSerializer</code> 后 key 才是可读字符串。</p>
+
+<h2>二、五种数据类型对应的场景</h2>
+<table>
+  <thead><tr><th>类型</th><th>典型场景</th></tr></thead>
+  <tbody>
+    <tr><td>String</td><td>店铺营业状态、验证码、token</td></tr>
+    <tr><td>Hash</td><td>对象字段分开存（用户信息）</td></tr>
+    <tr><td>List</td><td>消息队列、最近 N 条记录</td></tr>
+    <tr><td>Set</td><td>去重、共同好友</td></tr>
+    <tr><td>ZSet</td><td>排行榜（销量 Top10）</td></tr>
+  </tbody>
+</table>
+
+<h2>三、Spring Cache：一行注解换缓存</h2>
+<pre><code>@Cacheable(cacheNames = "setmealCache", key = "#categoryId")
+public Result&lt;List&lt;Setmeal&gt;&gt; list(Long categoryId) { ... }</code></pre>
+<p>要点：</p>
+<ul>
+  <li>必须先在启动类加 <code>@EnableCaching</code>，否则注解完全不生效；</li>
+  <li><code>@Cacheable</code> 的 import 是 <code>org.springframework.cache.annotation.Cacheable</code>，不是 <code>springfox</code> 那个同名注解；</li>
+  <li>key 里的变量名要和参数名一致，写错会抛「Null key」。</li>
+</ul>
+
+<h2>四、最容易被问的：为什么要清「所有」缓存</h2>
+<p>删除一个菜品时，代码里是 <code>cleanCache("dish_*")</code>，把整个前缀都清了。原因：</p>
+<blockquote>缓存 key 是按「分类 id」设计的（<code>dish_16</code>、<code>dish_17</code>…），删一个菜不知道它出现在哪几个 key 里，无法精确失效；全清的代价只是下一次查询回源一次数据库。</blockquote>
+<p>这是典型的「一致性优先」取舍：写操作低频，读高频，宁可多清。</p>
+<p>更精细的做法有两种：</p>
+<ul>
+  <li>删除时先查菜品分类，只清 <code>dish_分类id</code>；</li>
+  <li>维护一份 key 索引（Redis Set 记录写过的 key）。</li>
+</ul>
+
+<h2>五、定时任务：每分钟处理超时订单</h2>
+<pre><code>@Scheduled(cron = "0 * * * * ?")
+public void processTimeoutOrder() {
+    LocalDateTime time = LocalDateTime.now().plusMinutes(-15);
+    List&lt;Orders&gt; list = orderMapper.getByStatusAndOrderTimeLT(
+            Orders.PENDING_PAYMENT, time);
+    list.forEach(o -&gt; { o.setStatus(Orders.CANCELLED); orderMapper.update(o); });
+}</code></pre>
+<p>cron 六位：秒 分 时 日 月 周。<code>0 * * * * ?</code> 是每分钟第 0 秒。</p>
+
+<h2>六、WebSocket：来单提醒和客户催单</h2>
+<pre><code>@ServerEndpoint("/ws/{sid}")
+public class WebSocketServer {
+    private static final Map&lt;String, Session&gt; SESSIONS = new ConcurrentHashMap&lt;&gt;();
+
+    public void sendToAllClient(String message) {
+        SESSIONS.values().forEach(s -&gt; {
+            try { s.getBasicRemote().sendText(message); } catch (Exception ignored) {}
+        });
+    }
+}</code></pre>
+<p>消息体约定 <code>{type, orderId, content}</code>，type=1 来单提醒、type=2 催单，管理端页面据此弹窗和语音播报。</p>
+
+<h2>七、几条经验</h2>
+<ul>
+  <li>缓存 key 要能「一眼看懂」：<code>dish_16</code> 比 <code>cache:xxxx:uuid</code> 好排查；</li>
+  <li>写操作后删缓存，不要「写完再更新缓存」（并发下会脏）；</li>
+  <li><code>keys *</code> 在生产环境会阻塞 Redis，量大用 <code>scan</code>；</li>
+  <li>缓存一定要有兜底：缓存挂了要能回源数据库，而不是直接 500。</li>
+</ul>
+
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

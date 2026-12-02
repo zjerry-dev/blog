@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>集合框架：ArrayList、HashMap、HashSet 的底层与选择</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 03</span><span>JavaSE · 集合</span></div>
+      <h1>集合框架：ArrayList、HashMap、HashSet 的底层与选择</h1>
+    </div>
+    <div class="article-body">
+
+<p>集合是写得最多、也最容易被面试问到底的部分。这篇按「底层结构 → 什么时候用 → 踩过的坑」整理。</p>
+
+<h2>一、整体结构</h2>
+<pre><code>Collection
+├── List     有序、可重复：ArrayList / LinkedList
+├── Set      无序、不重复：HashSet / TreeSet
+└── Queue    队列：ArrayDeque / PriorityQueue
+
+Map（不属于 Collection）
+└── HashMap / TreeMap / LinkedHashMap</code></pre>
+
+<h2>二、ArrayList：数组 + 扩容</h2>
+<ul>
+  <li>底层是 <code>Object[]</code>，默认容量 10；</li>
+  <li>扩容是 <code>oldCapacity + (oldCapacity &gt;&gt; 1)</code>，即 <strong>1.5 倍</strong>；</li>
+  <li>按下标查询 O(1)，中间插入删除 O(n)。</li>
+</ul>
+<pre><code>List&lt;String&gt; list = new ArrayList&lt;&gt;(100);   // 已知规模就预设容量，避免反复扩容</code></pre>
+
+<h2>三、LinkedList 真的更快吗</h2>
+<p>理论上链表增删 O(1)，但<strong>前提是你已经拿到那个节点</strong>。按索引插入仍要遍历，实际常比 ArrayList 慢，而且内存占用更大（每个节点存前后指针）。</p>
+<blockquote>大多数场景直接用 ArrayList；只有频繁在头尾操作时才考虑 LinkedList 或 ArrayDeque。</blockquote>
+
+<h2>四、HashMap：哈希扰动 + 链表/红黑树</h2>
+<ul>
+  <li>JDK 8 结构：<strong>数组 + 链表 + 红黑树</strong>；</li>
+  <li>链表长度 ≥ 8 且数组长度 ≥ 64 时转红黑树，查询从 O(n) 降到 O(log n)；</li>
+  <li>默认容量 16，负载因子 0.75，超过阈值扩容为<strong>2 倍</strong>；</li>
+  <li><code>hash()</code> 会把 hashCode 高 16 位异或到低 16 位，减少碰撞。</li>
+</ul>
+<pre><code>Map&lt;String, Integer&gt; map = new HashMap&lt;&gt;(16);
+map.put("a", 1);
+map.getOrDefault("b", 0);          // 取不到给默认值
+map.computeIfAbsent("c", k -&gt; 0);  // 不存在才计算</code></pre>
+
+<h2>五、HashSet 去重靠什么</h2>
+<pre><code>Set&lt;String&gt; set = new HashSet&lt;&gt;();
+set.add("a");   // 底层就是 HashMap 的 key，value 是一个固定的 Object</code></pre>
+<p>去重依赖 <code>hashCode()</code> 和 <code>equals()</code>。<strong>自定义对象放 HashSet 必须同时重写这两个方法</strong>，只重写 equals 会重复。</p>
+
+<h2>六、遍历时删除的坑</h2>
+<pre><code>// 错误：ConcurrentModificationException
+for (String s : list) {
+    if (s.equals("a")) list.remove(s);
+}
+
+// 正确：用迭代器
+Iterator&lt;String&gt; it = list.iterator();
+while (it.hasNext()) {
+    if (it.next().equals("a")) it.remove();
+}
+
+// 或者 removeIf
+list.removeIf(s -&gt; s.equals("a"));</code></pre>
+
+<h2>七、怎么选</h2>
+<table>
+  <thead><tr><th>需求</th><th>选择</th></tr></thead>
+  <tbody>
+    <tr><td>按索引访问、遍历为主</td><td>ArrayList</td></tr>
+    <tr><td>频繁头尾增删</td><td>ArrayDeque</td></tr>
+    <tr><td>键值查询</td><td>HashMap</td></tr>
+    <tr><td>需要排序的 Map</td><td>TreeMap</td></tr>
+    <tr><td>去重</td><td>HashSet</td></tr>
+    <tr><td>线程安全</td><td>ConcurrentHashMap / CopyOnWriteArrayList</td></tr>
+  </tbody>
+</table>
+
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

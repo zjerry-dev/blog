@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多线程与线程池：synchronized、volatile 和七个参数</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 05</span><span>JavaSE · 并发</span></div>
+      <h1>多线程与线程池：synchronized、volatile 和七个参数</h1>
+    </div>
+    <div class="article-body">
+
+<p>并发是 Java 里最抽象的一块。这篇只记「能用在项目里」的部分，不铺开 AQS 源码。</p>
+
+<h2>一、创建线程的三种方式</h2>
+<pre><code>// 1. 继承 Thread
+new Thread(() -&gt; System.out.println("run")).start();
+
+// 2. 实现 Runnable（推荐，能复用）
+Runnable task = () -&gt; System.out.println("run");
+new Thread(task).start();
+
+// 3. 实现 Callable，能拿返回值
+FutureTask&lt;Integer&gt; ft = new FutureTask&lt;&gt;(() -&gt; 1 + 1);
+new Thread(ft).start();
+Integer result = ft.get();</code></pre>
+
+<h2>二、synchronized：锁的是对象</h2>
+<ul>
+  <li>修饰实例方法 → 锁 <code>this</code>；</li>
+  <li>修饰静态方法 → 锁 <code>Class</code> 对象；</li>
+  <li>修饰代码块 → 锁括号里的对象。</li>
+</ul>
+<pre><code>public synchronized void add() { count++; }
+
+// 等价于
+public void add() {
+    synchronized (this) { count++; }
+}</code></pre>
+<p>JDK 6 之后有锁升级：<strong>偏向锁 → 轻量级锁（CAS 自旋）→ 重量级锁</strong>，所以不必谈 synchronized 色变。</p>
+
+<h2>三、volatile：保证可见性，不保证原子性</h2>
+<pre><code>private volatile boolean running = true;
+
+public void stop() { running = false; }   // 另一个线程能立刻看到</code></pre>
+<pre><code>// 错误：volatile 不能保证 count++ 的原子性
+private volatile int count;
+count++;   // 读-改-写三步，仍会丢更新</code></pre>
+<p>需要原子性用 <code>AtomicInteger</code> 或加锁。</p>
+
+<h2>四、线程池七个参数</h2>
+<pre><code>new ThreadPoolExecutor(
+    corePoolSize,       // 核心线程数
+    maximumPoolSize,    // 最大线程数
+    keepAliveTime,      // 空闲存活时间
+    TimeUnit.SECONDS,
+    workQueue,          // 任务队列
+    threadFactory,      // 线程工厂（起名字，方便排查）
+    rejectedHandler     // 拒绝策略
+);</code></pre>
+<p><strong>任务提交顺序</strong>：核心线程 → 队列 → 最大线程 → 拒绝策略。</p>
+<table>
+  <thead><tr><th>拒绝策略</th><th>行为</th></tr></thead>
+  <tbody>
+    <tr><td>AbortPolicy（默认）</td><td>抛 RejectedExecutionException</td></tr>
+    <tr><td>CallerRunsPolicy</td><td>调用方线程自己执行，起到限流作用</td></tr>
+    <tr><td>DiscardPolicy</td><td>静默丢弃（危险）</td></tr>
+    <tr><td>DiscardOldestPolicy</td><td>丢队列里最老的</td></tr>
+  </tbody>
+</table>
+<blockquote>项目里不要用 <code>Executors.newFixedThreadPool</code>，它的队列是无界的，任务堆积会 OOM。手动 new ThreadPoolExecutor 并指定有界队列。</blockquote>
+
+<h2>五、线程数怎么估</h2>
+<ul>
+  <li>CPU 密集型：<code>CPU 核数 + 1</code>；</li>
+  <li>IO 密集型：<code>核数 × 2</code> 或按「等待时间/计算时间」比例放大。</li>
+</ul>
+
+<h2>六、死锁的四个必要条件</h2>
+<p>互斥、持有并等待、不可剥夺、循环等待。<strong>破坏任意一个即可</strong>，最简单的是「按固定顺序加锁」。</p>
+
+<h2>七、小结</h2>
+<ul>
+  <li>synchronized 锁对象，volatile 保可见性；</li>
+  <li>线程池必须用有界队列 + 明确的拒绝策略；</li>
+  <li>共享可变状态是并发的万恶之源，能不用就不用。</li>
+</ul>
+
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

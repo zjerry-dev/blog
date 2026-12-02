@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Java 8 新特性：Lambda、Stream、Optional 在业务代码里的用法</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 08</span><span>JavaSE · Java8 · Stream</span></div>
+      <h1>Java 8 新特性：Lambda、Stream、Optional 在业务代码里的用法</h1>
+    </div>
+    <div class="article-body">
+
+<p>Java 8 的语法在项目里到处都是：集合处理、DTO 转换、分组统计。这篇按「能直接用」的方式整理。</p>
+
+<h2>一、函数式接口与 Lambda</h2>
+<pre><code>// 传统写法
+Comparator&lt;String&gt; c1 = new Comparator&lt;String&gt;() {
+    public int compare(String a, String b) { return a.length() - b.length(); }
+};
+
+// Lambda
+Comparator&lt;String&gt; c2 = (a, b) -&gt; a.length() - b.length();
+
+// 方法引用
+Comparator&lt;String&gt; c3 = Comparator.comparingInt(String::length);</code></pre>
+<p>常见函数式接口：<code>Function&lt;T,R&gt;</code>、<code>Consumer&lt;T&gt;</code>、<code>Supplier&lt;T&gt;</code>、<code>Predicate&lt;T&gt;</code>。</p>
+
+<h2>二、Stream 常用算子</h2>
+<pre><code>List&lt;String&gt; names = dishes.stream()
+        .filter(d -&gt; d.getStatus() == 1)      // 过滤
+        .map(Dish::getName)                   // 转换
+        .distinct()                           // 去重
+        .sorted()                             // 排序
+        .limit(10)                            // 取前 10
+        .collect(Collectors.toList());        // 收集</code></pre>
+<table>
+  <thead><tr><th>类别</th><th>算子</th></tr></thead>
+  <tbody>
+    <tr><td>中间操作（惰性）</td><td>filter / map / sorted / distinct / limit / skip / flatMap</td></tr>
+    <tr><td>终端操作（触发执行）</td><td>collect / forEach / count / anyMatch / reduce / findFirst</td></tr>
+  </tbody>
+</table>
+<blockquote>没有终端操作时，中间操作一行都不会执行——这是 Stream 惰性求值。</blockquote>
+
+<h2>三、Collectors：分组和统计</h2>
+<pre><code>// 按分类分组
+Map&lt;Long, List&lt;Dish&gt;&gt; byCategory = dishes.stream()
+        .collect(Collectors.groupingBy(Dish::getCategoryId));
+
+// 统计每个分类的数量
+Map&lt;Long, Long&gt; count = dishes.stream()
+        .collect(Collectors.groupingBy(Dish::getCategoryId, Collectors.counting()));
+
+// 转成 Map（注意 key 重复会抛异常）
+Map&lt;Long, String&gt; idToName = dishes.stream()
+        .collect(Collectors.toMap(Dish::getId, Dish::getName, (a, b) -&gt; a));</code></pre>
+
+<h2>四、Optional：别把它当判空工具</h2>
+<pre><code>// 推荐：链式兜底
+String name = Optional.ofNullable(user)
+        .map(User::getName)
+        .orElse("匿名");
+
+// 不推荐：把 Optional 当参数类型、当字段
+public void save(Optional&lt;User&gt; user) { }   // 调用方更麻烦
+
+// 不推荐：get() 不判断
+Optional.ofNullable(user).get();             // 可能 NoSuchElementException</code></pre>
+
+<h2>五、几个真实的坑</h2>
+<ul>
+  <li><strong>Stream 不能复用</strong>：一个 Stream 只能消费一次，第二次抛 <code>IllegalStateException</code>；</li>
+  <li><strong>parallelStream 不一定快</strong>：数据量小或涉及 IO 时反而更慢，且共享变量不安全；</li>
+  <li><strong>在 stream 里修改外部集合</strong>：并发修改异常，应该用 collect 收集结果；</li>
+  <li><code>Collectors.toMap</code> 遇到重复 key 会抛异常，必须给合并函数。</li>
+</ul>
+
+<h2>六、小结</h2>
+<ul>
+  <li>Lambda 让「行为」可以当参数传；</li>
+  <li>Stream 适合「集合 → 集合」的转换与统计，别为了炫技把简单循环改复杂；</li>
+  <li>Optional 只用在返回值，不要用在字段和参数。</li>
+</ul>
+
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

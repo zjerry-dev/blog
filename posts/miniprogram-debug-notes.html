@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>微信小程序真机联调踩坑记：从白屏到能点餐</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 17</span><span>微信小程序 · 联调 · 内网穿透</span></div>
+      <h1>微信小程序真机联调踩坑记：从白屏到能点餐</h1>
+    </div>
+    <div class="article-body">
+
+<p>后端跑通了，接小程序时却接连遇到「白屏」「休息中」「点了没反应」。这篇按问题出现的顺序记录排查过程。</p>
+
+<h2>一、现象：手机扫码后只有头部，没有菜品</h2>
+<p>第一反应是接口挂了，于是看后端日志——<strong>一条请求都没有</strong>。说明请求没到服务器。</p>
+<p>查小程序代码：</p>
+<pre><code>var baseUrl = 'http://localhost:8080';</code></pre>
+<p><strong>手机访问 localhost 等于访问手机自己</strong>，当然连不上。</p>
+
+<h2>二、改内网 IP 还是不行</h2>
+<p>改成电脑的 WLAN IP：<code>http://10.145.182.120:8080</code>，本机测试能通，手机还是不行。原因有两个：</p>
+<ul>
+  <li>手机用的是流量，不在同一网段；</li>
+  <li>Windows 防火墙对 <code>java.exe</code> 有入站 Block 规则。</li>
+</ul>
+<p>于是加了一条端口放行：</p>
+<pre><code>New-NetFirewallRule -DisplayName "Sky 8080" -Direction Inbound `
+  -LocalPort 8080 -Protocol TCP -Action Allow -Profile Any</code></pre>
+
+<h2>三、用 cpolar 内网穿透兜底</h2>
+<p>手机不在同一网络时，最稳的是给后端一个公网地址：</p>
+<pre><code>cpolar http 8080
+# Forwarding https://xxxx.r5.cpolar.top -&gt; http://localhost:8080</code></pre>
+<p>然后把 <code>baseUrl</code> 换成这个 https 域名，手机用流量也能访问。</p>
+<blockquote>免费版域名会变，cpolar 一重启就换，换完要改代码重新编译——这是最容易漏的一步。</blockquote>
+
+<h2>四、改了代码却没生效：开发版缓存</h2>
+<p>页面标题还是旧名字，说明手机上跑的是几天前的包。微信的「开发版」会缓存，几个处理方式：</p>
+<ul>
+  <li>开发者工具 <strong>Ctrl+B 编译</strong> → 重新生成预览码；</li>
+  <li>手机微信下拉的小程序列表里<strong>长按删除</strong>旧版本；</li>
+  <li>或者直接用<strong>真机调试</strong>，它每次加载最新代码；</li>
+  <li>以后演示用<strong>体验版</strong>，二维码长期有效，不和开发版混淆。</li>
+</ul>
+
+<h2>五、授权登录后「没反应」</h2>
+<p>点「确定」授权后页面不跳转，其实是正常的——小程序登录是<strong>静默</strong>的：</p>
+<pre><code>wx.login() -&gt; code -&gt; 后端 code2Session 换 openid -&gt; 查/建用户 -&gt; 签发 JWT</code></pre>
+<p>登录成功的表现是：顶部状态从「休息中」变「营业中」、分类和菜品能加载、加购物车不报错。想看请求，用真机调试的 Network 面板。</p>
+
+<h2>六、一个容易忽略的点：AppID</h2>
+<p>课程给的小程序包里的 AppID 是作者的，直接预览会报「缺少模块信息」或没有权限。必须改成自己的 AppID，并在微信后台把自己加为开发者。</p>
+
+<h2>七、排查顺序总结</h2>
+<ol>
+  <li>先看<strong>后端日志</strong>有没有请求——没有就是网络问题；</li>
+  <li>手机浏览器打开后端接口地址，验证连通性；</li>
+  <li>再看<strong>小程序标题/版本</strong>，确认跑的是不是新包；</li>
+  <li>最后看接口返回和前端报错。</li>
+</ol>
+<blockquote>联调 80% 的时间花在「确认请求有没有到服务器」，而不是改业务代码。</blockquote>
+
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

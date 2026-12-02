@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>异常处理与 IO 流：别吞异常，也别用 IO 读大文件</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 04</span><span>JavaSE · 异常 · IO</span></div>
+      <h1>异常处理与 IO 流：别吞异常，也别用 IO 读大文件</h1>
+    </div>
+    <div class="article-body">
+
+<p>异常和 IO 是写业务代码天天用的东西，但「怎么处理才不算埋雷」当时没想清楚。</p>
+
+<h2>一、异常体系</h2>
+<pre><code>Throwable
+├── Error                 严重错误，程序不该捕获（OOM、StackOverflow）
+└── Exception
+    ├── RuntimeException  非受检：NPE、越界、类型转换
+    └── 其他              受检：IOException、SQLException</code></pre>
+<ul>
+  <li><strong>受检异常</strong>必须 try-catch 或 throws，编译器强制；</li>
+  <li><strong>非受检异常</strong>通常是代码 bug，应该修代码而不是捕获。</li>
+</ul>
+
+<h2>二、最常见的三个空指针来源</h2>
+<pre><code>String s = null;
+s.length();                 // 1. 直接调方法
+
+Map&lt;String, String&gt; map = new HashMap&lt;&gt;();
+map.get("k").length();      // 2. get 返回 null
+
+List&lt;String&gt; list = null;
+for (String x : list) {}    // 3. 集合本身为 null</code></pre>
+<p>处理方式：判空、<code>Optional</code>、或者用 <code>Objects.requireNonNull</code> 提前失败。</p>
+
+<h2>三、try-with-resources：别再手写 finally 关流</h2>
+<pre><code>try (BufferedReader reader = new BufferedReader(new FileReader("a.txt"))) {
+    String line;
+    while ((line = reader.readLine()) != null) {
+        System.out.println(line);
+    }
+} catch (IOException e) {
+    log.error("读取失败", e);
+}</code></pre>
+<p>实现了 <code>AutoCloseable</code> 的资源会自动关闭，<strong>异常也不会吞掉关闭异常</strong>。</p>
+
+<h2>四、吞异常是最坏的习惯</h2>
+<pre><code>// 错误示范
+try {
+    doSomething();
+} catch (Exception e) {
+    // 什么都不做
+}</code></pre>
+<p>出问题时日志里什么都没有，只能靠猜。<strong>至少打印 e 的堆栈</strong>，或者包装成业务异常往上抛。</p>
+
+<h2>五、自定义业务异常</h2>
+<pre><code>public class BusinessException extends RuntimeException {
+    public BusinessException(String message) { super(message); }
+}
+
+// 全局异常处理器统一转成 {code, msg}
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+    @ExceptionHandler(BusinessException.class)
+    public Result handle(BusinessException e) {
+        return Result.error(e.getMessage());
+    }
+}</code></pre>
+<p>这样 Service 层只管 <code>throw new BusinessException("菜品不存在")</code>，返回格式由一处统一决定。</p>
+
+<h2>六、字节流 vs 字符流</h2>
+<table>
+  <thead><tr><th></th><th>字节流</th><th>字符流</th></tr></thead>
+  <tbody>
+    <tr><td>单位</td><td>byte（8 位）</td><td>char（16 位）</td></tr>
+    <tr><td>基类</td><td>InputStream / OutputStream</td><td>Reader / Writer</td></tr>
+    <tr><td>用途</td><td>图片、视频、任意二进制</td><td>文本文件</td></tr>
+  </tbody>
+</table>
+<p>文本文件优先用字符流，避免中文乱码；二进制文件必须用字节流。</p>
+
+<h2>七、缓冲流与 NIO</h2>
+<ul>
+  <li><code>BufferedInputStream</code> / <code>BufferedReader</code>：减少磁盘 IO 次数，<strong>几乎总该套一层</strong>；</li>
+  <li>大文件不要一次读进内存，用「边读边写」的流式处理；</li>
+  <li>NIO 的 <code>Files.readAllLines</code>、<code>Files.copy</code> 更简洁，但同样要注意文件大小。</li>
+</ul>
+
+<h2>八、小结</h2>
+<ul>
+  <li>受检异常要处理，非受检异常要修代码；</li>
+  <li>用 try-with-resources 关资源；</li>
+  <li>永远不要空 catch；</li>
+  <li>自定义业务异常 + 全局处理器，是后端项目的标准做法。</li>
+</ul>
+
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>
