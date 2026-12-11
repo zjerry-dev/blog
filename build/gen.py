@@ -12,6 +12,7 @@ SHOW_POSTS = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from posts_javase import JAVASE_POSTS  # noqa: E402
 from posts_springboot import SPRINGBOOT_POSTS  # noqa: E402
+from posts_extra import EXTRA_POSTS  # noqa: E402
 
 SITE = {
     "name": "Jerry 的技术笔记",
@@ -461,7 +462,7 @@ POSTS.append({
 
 
 _rest = POSTS[:]          # 原有 6 篇：MySQL / MyBatis / JPA / Redis / 金凌外卖 / 小程序
-POSTS = JAVASE_POSTS + _rest[:3] + SPRINGBOOT_POSTS + _rest[3:]
+POSTS = EXTRA_POSTS + JAVASE_POSTS + _rest[:3] + SPRINGBOOT_POSTS + _rest[3:]
 
 for _i, _p in enumerate(POSTS, start=1):
     _p["day"] = "Day %02d" % _i
