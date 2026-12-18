@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>行业热点采集 Agent（7/7）：怎么测试、边界与下一步</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 08</span><span>测试 · 项目复盘 · 边界</span></div>
+      <h1>行业热点采集 Agent（7/7）：怎么测试、边界与下一步</h1>
+    </div>
+    <div class="article-body">
+<p style="color:#777;font-size:.9em">作者：Jerry（zjerry-dev）</p>
+<blockquote><p>七天连载 · 第 7 天 / 共 7 篇</p></blockquote>
+<p>一个本地演示最怕什么？不是报错，而是<strong>只有一切顺利时才能跑</strong>。</p>
+<p>这个项目里，我特意把“失败”也做成了可重复的测试场景。</p>
+<h2>正常的演示顺序</h2>
+<ol>
+<li>启动热点 API（8787）、CodeHub 模拟远端（3001）、worker；</li>
+<li>在审核页或 DSH 的“行业热点 Agent”里提交一个未入库的链接；</li>
+<li>拿到 <code>job_id</code>，页面顶部出现“后台任务 #N”；</li>
+<li>worker 经历 <code>public 切网 → 抓正文 → intranet 切网 → 清洗</code>；</li>
+<li>状态变成 <code>done</code>，审核卡片出现；</li>
+<li>人工确认入库，出现 commit，CodeHub 首页看到新提交和文章标题。</li>
+</ol>
+<p>为了在页面上看清中间阶段，我加了 <code>--sim-delay-ms 2000</code> 的延迟模式。它只影响演示观感，不改变业务逻辑；演示完要恢复普通 worker。</p>
+<h2>已经验证过的异常和恢复</h2>
+<table>
+<thead>
+<tr><th>想验证什么</th><th>怎么做</th><th>预期</th></tr>
+</thead>
+<tbody>
+<tr><td>重复提交</td><td>同一链接再提交一次</td><td>复用已有任务，或提示已有草稿，不重复新建</td></tr>
+<tr><td>页面关闭后继续</td><td>提交后关闭审核页，稍后重开</td><td>worker 仍会完成任务，页面重新读出结果</td></tr>
+<tr><td>第二个 worker</td><td>已有 worker 时再执行 <code>python -m app.worker --once</code></td><td>第二个提示“已有另一个 worker 正在运行”并退出</td></tr>
+<tr><td>worker 中途退出</td><td>延迟模式下杀掉再启动</td><td>启动时把 <code>running</code> 任务放回队列，<code>attempts</code> 递增，继续跑</td></tr>
+<tr><td>抓取失败</td><td>worker 带 <code>--sim-fail-stage fetch</code> 启动</td><td>任务变成 <code>failed</code>，页面出现“重试任务”按钮</td></tr>
+<tr><td>切回内网失败</td><td>worker 带 <code>--sim-fail-stage switch_intranet</code></td><td>profile 和任务变成 <code>uncertain</code>，正文其实已经保存</td></tr>
+<tr><td>清洗失败</td><td>worker 带 <code>--sim-fail-stage clean</code></td><td>任务失败，没有草稿，原正文还在</td></tr>
+<tr><td>失败后重试</td><td>去掉故障参数，恢复 profile 后点重试</td><td>复用同一 job，最终 <code>done</code></td></tr>
+<tr><td>已完成任务再重试</td><td>对 <code>done</code> 的任务调用重试</td><td>返回 409，不允许重试</td></tr>
+<tr><td>非白名单域名</td><td>提交 example.com</td><td>校验失败，不创建任务</td></tr>
+</tbody>
+</table>
+<p>我把这些设计成了 28 个模拟测试场景，分 A/B/C/D 几类，记录在 <code>docs/方案B-模拟测试场景.md</code> 里，区分“已实测”和“待补测”。</p>
+<h2>测试的一个重要原则：用临时数据</h2>
+<p>故障注入、重试这些测试，最好在一个<strong>临时 SQLite / 临时 git 仓库</strong>里跑。这样即使试到一半出错，也不会污染演示用的正式本地库。</p>
+<p>我验证过四种故障阶段、重试、已完成任务拒绝重试、延迟模式，以及 worker 文件锁。临时库用完就删，不留在正式数据里。</p>
+<h2>演示时的口播</h2>
+<blockquote><p>这不是让 Agent 从头等到尾的流程。Agent 只负责入队，worker 在后台执行；任务状态存在 SQLite，页面或 Agent 这一轮断开了，任务还在。完成后也只是待审核草稿，必须由人在审核页确认才会入库。</p></blockquote>
+<p>同时也要把另一句说出来：</p>
+<blockquote><p>目前切网、内网模型和 CodeHub 远端都是本地模拟；真实 xGate、真实内网模型和公司正式 CodeHub 还没有接入。</p></blockquote>
+<h2>还有哪些“尚未验证”</h2>
+<ul>
+<li>真实卡片的每个人都能点——按钮有审核人白名单，但生产级的权限、审计仍需加强；</li>
+<li>真实 xGate 下的断网/重连；</li>
+<li>真实飞书链接入口的新队列链路：成功路径已在真实飞书测试中通过；失败、重试、bot 重启后的通知补发做过临时库验证，还没有做完整的真实异常回归。</li>
+</ul>
+<p>能演示的是“这些流程和状态机已经想过并测过”；不能说的，是“已经能上生产”。</p>
+<hr>
+<h2>做完以后：什么是真的，什么是模拟，下一步做什么</h2>
+<p>项目做到这里，我已经可以拿它做一场本地演示：在飞书群里问机器人“解释方案 B”，它可以从知识库回答；问“最近有什么行业新闻”，它可以联网查证，并把新事实写进自己的知识表；在 DSH 的行业热点 Agent、审核页或真实飞书群里提交链接，可以看到队列、worker、审核卡片和模拟仓库提交。</p>
+<p>但我最想留下的是这一张“边界表”。</p>
+<h3>哪些是真实配置</h3>
+<ul>
+<li><strong>飞书</strong>：真实的企业自建测试应用，长连接已能收发消息；</li>
+<li><strong>DSH Agent</strong>：真实的 DeepSeek Harness 运行时和 <code>deepseek-account</code> / <code>deepseek-flash</code> 模型，会消耗账号的模型用量；</li>
+<li><strong>联网搜索与网页抓取</strong>：通过 DSH 的 <code>web_search</code> / <code>web_fetch</code> 发起；</li>
+<li><strong>SQLite、队列、worker</strong>：都是本机真实运行的程序和数据；</li>
+<li><strong>人工审核</strong>：审核人白名单与确认逻辑真实生效。</li>
+</ul>
+<h3>哪些仍然是本地模拟</h3>
+<ul>
+<li><strong>xGate / 网络切换</strong>：只是修改 SQLite 里的 <code>public</code> / <code>intranet</code> profile，并做健康检查，不是真的切换网络；</li>
+<li><strong>内网模型</strong>：清洗用的是“内网模型（模拟）”，本质是确定性的规则模拟；</li>
+<li><strong>CodeHub 远端</strong>：本机 3001 端口上的模拟 Git 远端，不是公司正式仓库；</li>
+<li><strong>真实断网后的长连接恢复</strong>：没有在真实 xGate 下验证。</li>
+</ul>
+<h3>现在还不能说的话</h3>
+<ul>
+<li>“飞书链接入口在所有异常下都已经稳定”——成功路径已通过真实测试，但失败、重试和通知补发主要是临时库验证，不能提前说所有场景都已经稳；</li>
+<li>“Agent 可以自动确认入库”——不能，人工审核是硬闸门；</li>
+<li>“这套系统已经可以在公司真实网络里运行”——还不能，需要接公司的 xGate、真实内网模型、正式 CodeHub 和更完整的安全审计；</li>
+<li>“只要给 Agent 工具，它就能做所有事”——它的命令行在嵌套 Windows 沙箱里还有权限问题；本地数据库操作是通过明确的 HTTP API 走通的。</li>
+</ul>
+<h3>下一步想做的</h3>
+<ol>
+<li>继续补齐飞书新入口的异常回归：失败、重试、bot 重启后的通知补发（成功路径已通过）；</li>
+<li>把模拟的 xGate 换成公司提供的固定切换动作，并验证切换后的重连；</li>
+<li>接上真实内网模型，保留当前的“清洗 → 待审核草稿”边界；</li>
+<li>用正式 CodeHub 的测试仓库替换模拟远端，验证权限、分支保护和冲突；</li>
+<li>给 Agent 的知识写入加更稳的审计和去重，避免重复或过期的知识越积越多；</li>
+<li>做开机启动 / 一键启动，让演示不用手动开四个服务。</li>
+</ol>
+<h3>最后一个体会</h3>
+<p>这次做下来，最大的收获不是“写了几千行代码”，而是逐渐接受了一个原则：</p>
+<blockquote><p><strong>模型可以负责理解、提问和查证；但涉及事实、流程和权限的地方，要有工具、要有数据、要有日志、要有人负责按最后那一下。</strong></p></blockquote>
+<p>把一个 AI Agent 接进真实工作流，不是让它变得更“敢说”，而是让它更清楚地知道：什么能说、什么要去查、什么必须停下来问人。</p>
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

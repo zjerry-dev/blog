@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>行业热点采集 Agent（3/7）：把机器人接进真实飞书</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 04</span><span>飞书机器人 · 权限配置 · 踩坑</span></div>
+      <h1>行业热点采集 Agent（3/7）：把机器人接进真实飞书</h1>
+    </div>
+    <div class="article-body">
+<p style="color:#777;font-size:.9em">作者：Jerry（zjerry-dev）</p>
+<blockquote><p>七天连载 · 第 3 天 / 共 7 篇</p></blockquote>
+<p>本地审核页是模拟的。真正让这个项目“活起来”的一步，是把机器人接进飞书测试群。</p>
+<h2>要打开哪些开关</h2>
+<p>在飞书开放平台创建一个<strong>企业自建应用</strong>，然后：</p>
+<ol>
+<li>添加“机器人”应用能力；</li>
+<li>在“权限管理”里开通：</li>
+</ol>
+<ul>
+<li><code>im:message:send_as_bot</code>：以应用身份发消息；</li>
+<li><code>im:message.group_at_msg:readonly</code>：接收群里 @ 机器人的消息；</li>
+<li><code>im:message.p2p_msg:readonly</code>：读取用户发给机器人的单聊消息；</li>
+</ul>
+<ol>
+<li>在“事件与回调”里：</li>
+</ol>
+<ul>
+<li>事件订阅添加 <code>im.message.receive_v1</code>；</li>
+<li>回调添加“卡片回传交互” <code>card.action.trigger</code>；</li>
+<li>订阅方式选“使用长连接接收事件/回调”；</li>
+</ul>
+<ol>
+<li>创建版本并发布，确认应用状态是“已启用”或“已上线”；</li>
+<li>在凭证页把 App ID 和应用密钥写进本地的 <code>.env</code>。<strong>应用密钥不要发到聊天里。</strong></li>
+</ol>
+<p>长连接的好处是不需要公网回调地址：本机的 <code>app.feishu_bot</code> 进程连上飞书，就能收消息和卡片回调。</p>
+<h2>第一个大坑：21001</h2>
+<p>配置看上去都已完成，但拿飞书 <code>tenant_access_token</code> 时一直返回：</p>
+<pre><code>code: 21001
+msg: Access denied due to platform policy.
+</code></pre>
+<p>我一度以为是租户被平台限制了。后来检查发现：浏览器里登录的应用，和本地 <code>.env</code> 里保存的 App ID <strong>不是同一个</strong>。凭据不匹配，是很容易出现的低级错误。</p>
+<p>排查时不去看、也不打印密钥，只核对几个安全信息：</p>
+<ul>
+<li>本地 App ID 的尾号；</li>
+<li><code>.env</code> 的最近修改时间；</li>
+<li>当前开发者后台地址里的 App ID；</li>
+<li>用当前 <code>.env</code> 重新调用一次 token 接口。</li>
+</ul>
+<p>换成当前测试应用的凭据后，返回 <code>code=0</code>，说明 token 终于通了。然后启动：</p>
+<pre><code>.\.venv\Scripts\python.exe -m app.feishu_bot
+</code></pre>
+<p>日志里出现 <code>connected to wss://...</code>，机器人上线。</p>
+<h2>第一条真实消息</h2>
+<p>启动后，我给自己创建的测试群加上机器人，在群里 @ 它。控制台打印出类似：</p>
+<pre><code>[feishu] 收到消息 event=... chat=oc_... user=ou_...: @_user_1 你好
+</code></pre>
+<p>这说明长连接真的收到了事件。程序按 <code>event_id</code> 做幂等，收到消息后调用业务层回复，再把审核卡片发出来。</p>
+<p>刚接通时，它只会用固定规则回话：没链接就回复“请在消息里带上一个文章链接”；有链接就走采集、发审核卡片。后来我才把它接入 DSH Agent，让聊天气质从“规则提示”变成“模型回复”。</p>
+<h2>审核人 open_id 与 chat_id</h2>
+<p>从日志里拿到 <code>chat</code> 和 <code>user</code> 后：</p>
+<ul>
+<li><code>chat</code> 是发起会话的 ID；</li>
+<li><code>user</code> 是发消息人的 open_id。</li>
+</ul>
+<p>我把审核人的 open_id 写进 <code>config/reviewers.json</code> 的 <code>feishu_open_ids</code>，以及 <code>.env</code> 的审核白名单。这样就算群里有人 @ 机器人，也不是谁都能点“确认入库”。<code>HOTSPOT_FEISHU_CHAT_ID</code> 可以先留空，用来同时测试群聊和单聊；确认只服务一个群后再限定。</p>
+<h2>这一篇的收获</h2>
+<ul>
+<li><strong>“配置好了”不能只靠看页面。</strong> 要拿实际接口返回验证；</li>
+<li>凭据不要发给对话或写进文档，只核对键名、尾号、时间等安全信息；</li>
+<li>事件订阅、回调订阅、版本发布、机器人进群，是四个不同步骤；</li>
+<li>长连接不是“网页开着就行”，它背后必须有一个常驻的 <code>app.feishu_bot</code> 进程。</li>
+</ul>
+<p>最后补上了一个重要缺口：<strong>真实飞书群里的链接消息现在也会进入方案 B 的 <code>ingest_jobs</code> 队列</strong>。机器人会先回一句“已加入后台队列”，worker 完成后，通知线程再把审核卡片发回原会话。旧的 <code>bot.handle_message_text()</code> 同步入口保留作调试，但飞书不再调用它。</p>
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>行业热点采集 Agent（5/7）：从知识库到联网搜索和自动记笔记</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 06</span><span>知识库 · 联网搜索 · Agent</span></div>
+      <h1>行业热点采集 Agent（5/7）：从知识库到联网搜索和自动记笔记</h1>
+    </div>
+    <div class="article-body">
+<p style="color:#777;font-size:.9em">作者：Jerry（zjerry-dev）</p>
+<blockquote><p>七天连载 · 第 5 天 / 共 7 篇</p></blockquote>
+<h2>它一开始为什么“不知道方案 B”</h2>
+<p>机器人接入 DSH Agent 之后，我问它：“解释一下方案 B。”它的回答是：不知道你指哪个方案 B，当前对话没有上下文。</p>
+<p>这不是模型不行，而是我没给它资料。当时只塞了系统提示和当前状态，它没有项目的“长期知识”。</p>
+<p>于是我把自己和助手的对话、项目文档整理成了一份《飞书 Agent 知识库》，内容包括：</p>
+<ul>
+<li>项目的一句话说明；</li>
+<li>方案 A / B / C 的取舍；</li>
+<li>方案 B 的完整流程；</li>
+<li>哪些是真实接入，哪些是本地模拟；</li>
+<li>演示步骤、常见问答、来源白名单。</li>
+</ul>
+<p>桥接层每次提问时，都会把这份知识库全文放进 DSH Agent 的上下文。之后让它“解释一下方案 B”，它就能说清楚：Agent 只入队，worker 独立处理，人工审核不能跳过，xGate / 内网模型 / CodeHub 都是本地模拟。</p>
+<h2>“能思考”不等于“什么都知道”</h2>
+<p>后来又遇到一个问题：我让机器人给一条微信公众号的演示链接。它回答：</p>
+<blockquote><p>知识库里没有现成的微信公众号演示链接，我不能编造具体 URL。</p></blockquote>
+<p>这次回答其实是对的。模型不会凭空知道一个真实存在的链接；如果它随便编一个，就只是把幻觉包装成“思考结果”。</p>
+<p>我做了两件事：</p>
+<ol>
+<li><strong>维护一个演示链接池</strong>：只放已经用浏览器 UA 实测能提取正文、且还没有入库的公众号链接。每次用户消息把当前可用链接放进上下文，模型只能从池里选。</li>
+<li><strong>让 Agent 可以联网查证</strong>：开启 DSH 的 <code>web_search</code> 和 <code>web_fetch</code> 工具。本地文章和 Agent 知识没有答案时，它可以先搜索，再核实来源，然后回答。</li>
+</ol>
+<h2>新知识怎么“加进去”</h2>
+<p>我在 SQLite 里新增了一张单独的表 <code>agent_knowledge</code>，不是直接改业务文章，也不是跳过审核。流程是：</p>
+<pre><code>用户问题
+  → 查本地 articles 和 agent_knowledge
+  → 本地没有
+  → web_search 找来源
+  → web_fetch 核实
+  → 把简短事实 + 来源写进 agent_knowledge
+  → 回答并附出处
+</code></pre>
+<p>为了让 Agent 能查、能写，我在本地 API 上加了两个入口：</p>
+<ul>
+<li><code>GET /api/agent/search?q=...</code>：同时查文章和 Agent 知识；</li>
+<li><code>GET/POST /api/agent/knowledge/add</code>：新增或更新一条 Agent 知识。</li>
+</ul>
+<p>为什么不用命令行？因为实测发现，飞书桥接里套 DSH headless 时，Agent 的 PowerShell 沙箱会报 Windows 权限错误。于是我把“查询 / 记笔记”改成通过本机 HTTP API 完成。这不算优雅，但它稳定，也更容易看到每次调用的结果。</p>
+<h2>一次真实测试</h2>
+<p>我问机器人：</p>
+<blockquote><p>最近 DeepSeek Harness 有什么值得关注的新闻？如果本地数据库没有，请联网查证，并把事实记到知识库后再回答。</p></blockquote>
+<p>它联网搜索了公开报道，核实后把摘要写进了 <code>agent_knowledge</code>，再给出带来源的回答。后来再用同一句问，它能从本地知识里找到。</p>
+<h2>两个边界</h2>
+<ul>
+<li><strong>查证过的知识，不等于已经审核入库。</strong> 它写的是 Agent 数据，不影响正式草稿流程；</li>
+<li><strong>动态网页随时会变。</strong> 搜索到的链接、微信反爬、页面结构，都可能让“上次能用”变成“这次不行”。所以我们保留来源 URL，也保留“未核验”的说明。</li>
+</ul>
+<p>这一篇最想说的是：给 Agent 工具只是第一步；更关键的是给它<strong>可靠的资料源、明确的写入口，以及敢说“不知道”的边界。</strong></p>
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

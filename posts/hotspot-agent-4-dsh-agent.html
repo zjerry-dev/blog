@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>行业热点采集 Agent（4/7）：让机器人接入 DSH Agent</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 05</span><span>DSH · Agent · 飞书机器人</span></div>
+      <h1>行业热点采集 Agent（4/7）：让机器人接入 DSH Agent</h1>
+    </div>
+    <div class="article-body">
+<p style="color:#777;font-size:.9em">作者：Jerry（zjerry-dev）</p>
+<blockquote><p>七天连载 · 第 4 天 / 共 7 篇</p></blockquote>
+<p>真实飞书接通以后，我很快遇到了一个新问题：我问机器人“你好”“你是谁”，它都回同一句：</p>
+<blockquote><p>请在消息里带上一个文章链接……</p></blockquote>
+<p>它没有坏，只是它当时的业务逻辑全是固定规则：有链接就入流程，没链接就提示。它还不是一个会对话的 Agent。</p>
+<h2>我想要的“接入 Agent”</h2>
+<p>不是让飞书机器人多几个提示词模板，而是：</p>
+<ul>
+<li>它能用大模型理解用户真正问的是什么；</li>
+<li>它知道项目是什么、方案是什么、哪些是模拟；</li>
+<li>同一个群或单聊，它能记住上一轮；</li>
+<li>之后还能调用工具、查资料。</li>
+</ul>
+<p>所以我没有另写一套模型调用，而是把消息交给了本机已经装好的 <strong>DeepSeek Harness（DSH）headless Agent</strong>。</p>
+<h2>实现方式：每一条消息起一次 Agent 运行</h2>
+<p>流程大概是：</p>
+<pre><code>飞书消息（没有链接的文本）
+  → app.feishu_bot
+  → app.dsh_agent_bridge
+  → 启动 DSH headless Agent
+  → 把「团队知识库 + 当前本地状态 + 用户消息」作为任务
+  → 解析最终文本回复
+  → 发回飞书
+</code></pre>
+<p>这里用到了 DSH 的 <code>headless</code> profile：一个任务运行完，打印最终答案后退出。它和桌面端共享本机的 DSH 登录凭据，默认模型用的是 <code>deepseek-account</code> 路由下的 <code>deepseek-flash</code>。</p>
+<p>为了沿用同一段对话，我在桥接层保存了 <code>chat_id → DSH sessionId</code> 的映射。第一次问的时候新建会话；之后再问，就用 <code>--session-id</code> 接续。实测问“你好”，再问“我刚才向你打了什么招呼？”，它能答出“你好”。</p>
+<h2>为什么用 DSH Agent，而不是直接调一个“聊天接口”</h2>
+<p>因为真实的任务不只需要生成一句话。后面的需求是：</p>
+<ul>
+<li>能联网搜索；</li>
+<li>能抓网页；</li>
+<li>能读本地文件和查数据库；</li>
+<li>能把新查到的事实存起来。</li>
+</ul>
+<p>DSH Agent 已经有一整套工具和运行时。如果我自己拼一个“聊天接口”，最后还是要补工具调度、会话、安全边界；不如直接把飞书接到已有的 Agent 上，再由它去使用工具。</p>
+<h2>这件事的成本和限制</h2>
+<ul>
+<li>它是真实的模型调用，每次回答会消耗 DSH 账号的模型用量，通常要几秒；</li>
+<li>对话回复和“带链接的业务流程”是两条路：无链接走 DSH Agent，带链接走方案 B 队列，由 worker 处理；</li>
+<li>我把知识库全文和本地状态塞进提示词，答案质量明显好了，但提示词也变长了；</li>
+<li>所有会话都在本地文件里延续，不是“飞书官方机器人自带的长期记忆”。</li>
+</ul>
+<h2>这一篇的收获</h2>
+<p><strong>“接上 Agent”不是换个聊天接口，而是想清楚：</strong></p>
+<ol>
+<li>用户消息从哪里来；</li>
+<li>哪段交给 Agent，哪段继续由确定性程序处理；</li>
+<li>对话如何延续；</li>
+<li>工具能用什么、不能做什么；</li>
+<li>真的失败时，用户看到什么。</li>
+</ol>
+<p>在这些问题想清楚之前，我宁可让机器人只回固定话术，也不会假装它什么都能做。</p>
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

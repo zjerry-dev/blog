@@ -37,95 +37,130 @@
 
 <section class="section" id="posts">
   <div class="wrap">
-    <div class="section-title"><h2>最新文章</h2><span>共 18 篇</span></div>
+    <div class="section-title"><h2>最新文章</h2><span>共 25 篇</span></div>
     <div class="post-list">
       <a class="post-card" href="posts/first-outsourcing-deal-failed.html">
         <div class="post-meta"><span>Day 01</span><span>复盘 · 外包 · 沟通</span></div>
         <h3>第一次接外包：我把一单报价 12000 的活谈崩了</h3>
         <p>客户从问需求到问配置、问合规，聊了三天，最后一句「你没时间就算了」。这不是技术问题，是我在报价时说错了三句话。</p>
       </a>
+      <a class="post-card" href="posts/hotspot-agent-1-minimal-loop.html">
+        <div class="post-meta"><span>Day 02</span><span>AI Agent · 行业热点 · 项目复盘</span></div>
+        <h3>行业热点采集 Agent（1/7）：从一句需求到最小闭环</h3>
+        <p>从朋友的真实需求出发，我先没有追求全自动，而是搭了一条可查、可停、可审核的本地闭环：RSS/链接 → 正文 → 清洗草稿 → 人工确认 → Markdown → git → 模拟仓库。</p>
+      </a>
+      <a class="post-card" href="posts/hotspot-agent-2-plan-b.html">
+        <div class="post-meta"><span>Day 03</span><span>方案设计 · 任务队列 · AI Agent</span></div>
+        <h3>行业热点采集 Agent（2/7）：为什么最后选了方案 B</h3>
+        <p>为什么单机切网时不能让 Agent 一直等？这篇讲方案 A/B/C 的取舍，以及持久化任务队列、独立 worker、故障注入和重试是怎么设计的。</p>
+      </a>
+      <a class="post-card" href="posts/hotspot-agent-3-feishu.html">
+        <div class="post-meta"><span>Day 04</span><span>飞书机器人 · 权限配置 · 踩坑</span></div>
+        <h3>行业热点采集 Agent（3/7）：把机器人接进真实飞书</h3>
+        <p>真实飞书企业自建应用：权限、长连接、事件与卡片回调。还记了一次 token 21001 的排查——问题不在代码，而在本地凭据和后台应用不是同一个。</p>
+      </a>
+      <a class="post-card" href="posts/hotspot-agent-4-dsh-agent.html">
+        <div class="post-meta"><span>Day 05</span><span>DSH · Agent · 飞书机器人</span></div>
+        <h3>行业热点采集 Agent（4/7）：让机器人接入 DSH Agent</h3>
+        <p>飞书机器人一开始只会回固定话术。接入 DSH headless Agent 后，它能按 chat_id 延续会话、回答方案问题，也让我想清楚哪些事仍应由确定性流程处理。</p>
+      </a>
+      <a class="post-card" href="posts/hotspot-agent-5-knowledge-search.html">
+        <div class="post-meta"><span>Day 06</span><span>知识库 · 联网搜索 · Agent</span></div>
+        <h3>行业热点采集 Agent（5/7）：从知识库到联网搜索和自动记笔记</h3>
+        <p>把团队知识库、演示链接池放进上下文，让 Agent 能解释方案 B、从已核验链接里选演示链接；再打开联网搜索，把查证的新知识写进 agent_knowledge。</p>
+      </a>
+      <a class="post-card" href="posts/hotspot-agent-6-pitfalls.html">
+        <div class="post-meta"><span>Day 07</span><span>踩坑 · 微信 · Windows</span></div>
+        <h3>行业热点采集 Agent（6/7）：这些坑我都踩过</h3>
+        <p>凭据不一致、旧机器人、微信环境异常、Markdown 链接不可复制、Windows 沙箱报错、同名搜索……这些坑我是怎么遇到和处理的。</p>
+      </a>
+      <a class="post-card" href="posts/hotspot-agent-7-testing-boundaries.html">
+        <div class="post-meta"><span>Day 08</span><span>测试 · 项目复盘 · 边界</span></div>
+        <h3>行业热点采集 Agent（7/7）：怎么测试、边界与下一步</h3>
+        <p>不只演示成功路径：延迟、故障注入、重试、中断续跑和 worker 锁。最后分清哪些是真实接入，哪些仍是本地模拟，以及下一步还要做什么。</p>
+      </a>
       <a class="post-card" href="posts/day01-java-basics.html">
-        <div class="post-meta"><span>Day 02</span><span>JavaSE · 基础语法</span></div>
+        <div class="post-meta"><span>Day 09</span><span>JavaSE · 基础语法</span></div>
         <h3>Java 基础语法与数据类型：从八种基本类型到自动拆箱</h3>
         <p>八种基本类型、包装类的缓存陷阱、String 的不可变与常量池、== 与 equals、类型转换与精度丢失。</p>
       </a>
       <a class="post-card" href="posts/day02-oop.html">
-        <div class="post-meta"><span>Day 03</span><span>JavaSE · 面向对象</span></div>
+        <div class="post-meta"><span>Day 10</span><span>JavaSE · 面向对象</span></div>
         <h3>面向对象：封装、继承、多态，以及接口和抽象类的取舍</h3>
         <p>三大特性在代码里的具体体现、重载与重写的区别、接口 vs 抽象类、final 与 static 的正确用法。</p>
       </a>
       <a class="post-card" href="posts/day03-collections.html">
-        <div class="post-meta"><span>Day 04</span><span>JavaSE · 集合</span></div>
+        <div class="post-meta"><span>Day 11</span><span>JavaSE · 集合</span></div>
         <h3>集合框架：ArrayList、HashMap、HashSet 的底层与选择</h3>
         <p>ArrayList 扩容、LinkedList 的取舍、HashMap 的哈希扰动与扩容、HashSet 去重原理、遍历时删除的坑。</p>
       </a>
       <a class="post-card" href="posts/day04-exception-io.html">
-        <div class="post-meta"><span>Day 05</span><span>JavaSE · 异常 · IO</span></div>
+        <div class="post-meta"><span>Day 12</span><span>JavaSE · 异常 · IO</span></div>
         <h3>异常处理与 IO 流：别吞异常，也别用 IO 读大文件</h3>
         <p>受检/非受检异常、try-with-resources、自定义业务异常、字节流与字符流、缓冲流与 NIO 的取舍。</p>
       </a>
       <a class="post-card" href="posts/day05-thread-pool.html">
-        <div class="post-meta"><span>Day 06</span><span>JavaSE · 并发</span></div>
+        <div class="post-meta"><span>Day 13</span><span>JavaSE · 并发</span></div>
         <h3>多线程与线程池：synchronized、volatile 和七个参数</h3>
         <p>线程的三种创建方式、synchronized 与锁升级、volatile 的可见性、线程池七个参数与拒绝策略、常见死锁场景。</p>
       </a>
       <a class="post-card" href="posts/day06-reflection-annotation.html">
-        <div class="post-meta"><span>Day 07</span><span>JavaSE · 反射 · 注解</span></div>
+        <div class="post-meta"><span>Day 14</span><span>JavaSE · 反射 · 注解</span></div>
         <h3>反射与注解：Spring 能「自动」帮你做事的原因</h3>
         <p>Class 对象的三种获取方式、反射调用方法与字段、自定义注解 + 反射实现简易依赖注入、注解的保留策略。</p>
       </a>
       <a class="post-card" href="posts/day07-jvm-memory.html">
-        <div class="post-meta"><span>Day 08</span><span>JavaSE · JVM</span></div>
+        <div class="post-meta"><span>Day 15</span><span>JavaSE · JVM</span></div>
         <h3>JVM 内存结构与垃圾回收：一次 OOM 之后的补课</h3>
         <p>堆、栈、方法区、程序计数器的作用，对象存活判定，常见 GC 算法与分代回收，OOM 排查思路。</p>
       </a>
       <a class="post-card" href="posts/day08-java8.html">
-        <div class="post-meta"><span>Day 09</span><span>JavaSE · Java8 · Stream</span></div>
+        <div class="post-meta"><span>Day 16</span><span>JavaSE · Java8 · Stream</span></div>
         <h3>Java 8 新特性：Lambda、Stream、Optional 在业务代码里的用法</h3>
         <p>函数式接口、方法引用、Stream 常用算子、Collectors 分组统计、Optional 的正确用法与误用。</p>
       </a>
       <a class="post-card" href="posts/mysql-index-and-slow-query.html">
-        <div class="post-meta"><span>Day 10</span><span>MySQL · 数据库 · SQL 优化</span></div>
+        <div class="post-meta"><span>Day 17</span><span>MySQL · 数据库 · SQL 优化</span></div>
         <h3>MySQL 从建表到索引：两个课程项目里踩过的坑</h3>
         <p>建表规范、B+ 树索引、最左前缀、EXPLAIN 慢查询，以及在菜品/订单查询里真实遇到的问题。</p>
       </a>
       <a class="post-card" href="posts/mybatis-dynamic-sql.html">
-        <div class="post-meta"><span>Day 11</span><span>MyBatis · Java · 持久层</span></div>
+        <div class="post-meta"><span>Day 18</span><span>MyBatis · Java · 持久层</span></div>
         <h3>MyBatis 动态 SQL：从手写 CRUD 到分页与批量</h3>
         <p>#{} 与 ${}、where/set/foreach、useGeneratedKeys、批量插入，以及 namespace 和 id 重复导致启动失败的坑。</p>
       </a>
       <a class="post-card" href="posts/mybatis-vs-jpa.html">
-        <div class="post-meta"><span>Day 12</span><span>MyBatis · JPA · 选型</span></div>
+        <div class="post-meta"><span>Day 19</span><span>MyBatis · JPA · 选型</span></div>
         <h3>MyBatis 还是 JPA？用两个课程作业做对比</h3>
         <p>同一个校园管理系统，分别用 MyBatis 和 Spring Data JPA 实现，比较开发效率、可维护性和 SQL 可控性。</p>
       </a>
       <a class="post-card" href="posts/day12-springboot-intro.html">
-        <div class="post-meta"><span>Day 13</span><span>Spring Boot · 自动配置</span></div>
+        <div class="post-meta"><span>Day 20</span><span>Spring Boot · 自动配置</span></div>
         <h3>Spring Boot 入门：starter、自动配置和配置文件</h3>
         <p>为什么 Spring Boot 能「开箱即用」：starter 依赖、自动配置原理、yml 配置绑定、多环境 profile、启动流程。</p>
       </a>
       <a class="post-card" href="posts/day13-springboot-web.html">
-        <div class="post-meta"><span>Day 14</span><span>Spring Boot · Web · JWT</span></div>
+        <div class="post-meta"><span>Day 21</span><span>Spring Boot · Web · JWT</span></div>
         <h3>Spring Boot Web 层：参数绑定、统一返回、拦截器与 JWT</h3>
         <p>Controller 参数绑定方式、统一 Result 返回、参数校验、拦截器实现 JWT 鉴权、跨域与全局异常。</p>
       </a>
       <a class="post-card" href="posts/day14-springboot-aop.html">
-        <div class="post-meta"><span>Day 15</span><span>Spring Boot · AOP · 事务</span></div>
+        <div class="post-meta"><span>Day 22</span><span>Spring Boot · AOP · 事务</span></div>
         <h3>Spring Boot 进阶：IOC、AOP、事务与自动填充</h3>
         <p>IOC 与三种注入方式、Bean 生命周期、AOP 切面实现公共字段自动填充、事务传播与失效场景。</p>
       </a>
       <a class="post-card" href="posts/redis-and-spring-cache.html">
-        <div class="post-meta"><span>Day 16</span><span>Redis · Spring Cache · WebSocket</span></div>
+        <div class="post-meta"><span>Day 23</span><span>Redis · Spring Cache · WebSocket</span></div>
         <h3>Redis 在项目里的四种用法：缓存、分布式锁、定时任务、消息推送</h3>
         <p>从 RedisTemplate 配置到 Spring Cache 注解，再到缓存一致性和定时任务，记录外卖项目里的真实用法。</p>
       </a>
       <a class="post-card" href="posts/sky-takeout-review.html">
-        <div class="post-meta"><span>Day 17</span><span>Spring Boot · 项目复盘 · 后端</span></div>
+        <div class="post-meta"><span>Day 24</span><span>Spring Boot · 项目复盘 · 后端</span></div>
         <h3>金凌外卖项目复盘：从需求拆解到前后端联调</h3>
         <p>18 个模块、7 张核心表、JWT 鉴权、AOP 自动填充、Redis 缓存、WebSocket 推送 —— 一次完整的后端项目复盘。</p>
       </a>
       <a class="post-card" href="posts/miniprogram-debug-notes.html">
-        <div class="post-meta"><span>Day 18</span><span>微信小程序 · 联调 · 内网穿透</span></div>
+        <div class="post-meta"><span>Day 25</span><span>微信小程序 · 联调 · 内网穿透</span></div>
         <h3>微信小程序真机联调踩坑记：从白屏到能点餐</h3>
         <p>AppID 归属、localhost 与内网 IP、cpolar 内网穿透、开发版缓存 —— 一次真实的小程序联调排查记录。</p>
       </a>

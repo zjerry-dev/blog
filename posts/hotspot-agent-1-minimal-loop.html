@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>行业热点采集 Agent（1/7）：从一句需求到最小闭环</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 02</span><span>AI Agent · 行业热点 · 项目复盘</span></div>
+      <h1>行业热点采集 Agent（1/7）：从一句需求到最小闭环</h1>
+    </div>
+    <div class="article-body">
+<p style="color:#777;font-size:.9em">作者：Jerry（zjerry-dev）</p>
+<blockquote><p>七天连载 · 第 1 天 / 共 7 篇</p></blockquote>
+<h2>起因</h2>
+<p>一位做算力基础设施的朋友在研究行业热点采集 Agent。聊下来，我对他每天面对的问题有了一个具体印象：</p>
+<ul>
+<li>行业信息很多，但真正有用的文章散落在不同来源里；</li>
+<li>“把文章抓下来”只是开始，后面还要抽正文、整理摘要和标签、判断是否有价值；</li>
+<li>进入知识库之前，最好有人确认；</li>
+<li>而公司里的网络边界，又让“抓取”和“入库”不能随便在同一个环境里完成。</li>
+</ul>
+<p>我没有一上来就去追求“AI 自动运营整个知识库”。我先做了一个很小的本地闭环：</p>
+<pre><code>RSS / 链接
+  → SQLite
+  → HTTP API
+  → 抽取文章正文
+  → 生成摘要、标签、正文草稿
+  → 人确认
+  → Markdown 文件
+  → 本地 git commit
+  → 推送到模拟的 CodeHub 远端
+</code></pre>
+<p>这个顺序看起来朴素，但它让每一步都留下了可以检查的东西。</p>
+<h2>我一步步补了哪些能力</h2>
+<p><strong>第 1 步：先让数据有地方放。</strong> 从 RSS 抓资讯，解析标题、链接、来源、时间，存进 SQLite。同一链接重复抓取时，要能认出来，不重复入库。</p>
+<p><strong>第 2 步：给数据开一个入口。</strong> 用 Python 的 HTTP 服务提供查询接口，例如 <code>/api/articles</code>。后来做审核页和飞书机器人时，也都复用同一套 API。</p>
+<p><strong>第 3 步：把 RSS 摘要升级成真正要看的正文。</strong> 用 trafilatura 从文章网页里抽正文。只有正文才能让后面的清洗有价值，否则就是拿 RSS 的几十字摘要硬凑。</p>
+<p><strong>第 4 步：让模型或规则生成结构化草稿。</strong> 一份草稿包括标题、摘要、标签、所属维度和正文，并用一个 <code>draft_hash</code> 绑定“这一版草稿”。没有真实内网模型之前，先用确定性的模拟模型验证格式和流程；接口方式按真实模型准备。</p>
+<p><strong>第 5 步：加一道人工审核。</strong> 审核人必须在白名单里。点“确认入库”时还要核对草稿指纹，防止别人确认的其实是一份已经被改过的内容。审核记录会保存谁、什么时候、确认了哪一版。</p>
+<p><strong>第 6 步：确认之后才写文件、提交 git。</strong> Markdown 的路径由稳定内容 ID 生成，内容来自确认的草稿。推送前，先把远端设成本地的 CodeHub 模拟仓库，验证 <code>push</code> 和默认分支保护，而不是直接拿正式知识库试手。</p>
+<p><strong>第 7 步：做一个模拟飞书审核页。</strong> 网页直接复用草稿、卡片和审核动作，提前把“审核卡片长什么样”“按钮点下去发生什么”想清楚。真实飞书接入后，卡片和按钮的逻辑几乎不用重写。</p>
+<h2>这一阶段最大的收获</h2>
+<p><strong>最小闭环不等于功能少，而是每一段都能被看见。</strong></p>
+<ul>
+<li>文章和正文在 SQLite 里能查到；</li>
+<li>草稿有稳定的指纹，不是散落的临时文本；</li>
+<li>审核动作有记录；</li>
+<li>入库会留下 commit；</li>
+<li>哪里失败，错误信息会说出来。</li>
+</ul>
+<p>正是这些看似“跑得慢”的东西，让后面接队列、接飞书、接 Agent 时，不是在一个黑盒里叠黑盒。</p>
+<h2>这一阶段没做什么</h2>
+<ul>
+<li>没接真实内网模型；</li>
+<li>没接真实 xGate；</li>
+<li>没把权限、审核、失败重试一次做全；</li>
+<li>更没做“模型自动决定一切”。</li>
+</ul>
+<p>这些都不是遗漏，而是留到后面一层一层加。下一篇要讲的就是：为什么到了网络切换那一步，单纯让 Agent 一直等着是行不通的。</p>
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

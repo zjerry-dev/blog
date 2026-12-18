@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>行业热点采集 Agent（2/7）：为什么最后选了方案 B</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 03</span><span>方案设计 · 任务队列 · AI Agent</span></div>
+      <h1>行业热点采集 Agent（2/7）：为什么最后选了方案 B</h1>
+    </div>
+    <div class="article-body">
+<p style="color:#777;font-size:.9em">作者：Jerry（zjerry-dev）</p>
+<blockquote><p>七天连载 · 第 2 天 / 共 7 篇</p></blockquote>
+<h2>背景：一个“整机切网”的难题</h2>
+<p>当时我听到的真实约束是：外网环境可以抓文章，内网环境才能用内网模型和提交仓库。如果为了抓一篇文章，让整台机器在 public 和 intranet 之间切来切去，那么正在运行的 Agent 连接本身就可能断掉。</p>
+<p>如果 Agent 的任务是“帮我抓一篇文章”，它一入队就返回，自然没事；但我希望把流程换成更可靠的做法：<strong>Agent 只负责创建任务，真正耗时、需要切网的工作交给独立后台进程。</strong></p>
+<h2>三个方案</h2>
+<ul>
+<li><strong>方案 A：给 Agent 留独立的管理通道。</strong> 让管理流量不受切网影响。但这需要额外的管理入口或机器，对只有一台机器、要整机切网的场景不现实。</li>
+</ul>
+<ul>
+<li><strong>方案 B：持久化队列 + 独立 worker。</strong> Agent 把 URL 写进 SQLite 的任务队列，立刻拿到 job_id；worker 独立领取任务，按阶段完成“public 抓正文 → intranet 清洗”。页面关了、Agent 这一轮结束了，任务还在。</li>
+</ul>
+<ul>
+<li><strong>方案 C：不整机切网。</strong> 用双网卡、代理或双 worker 分区处理，这需要 IT 配网络条件，当前没有落地。</li>
+</ul>
+<p>最后选的是 <strong>方案 B</strong>。</p>
+<h2>方案 B 跑起来是什么样</h2>
+<pre><code>DSH 行业热点 Agent
+  → hotspot_ingest_url
+  → POST /api/jobs/ingest
+  → ingest_jobs（queued）
+  → worker 领取
+  → 切到 public（当前为本地模拟）
+  → 健康检查
+  → 抓取正文
+  → 切回 intranet（当前为本地模拟）
+  → 健康检查
+  → 调用内网模型清洗（当前为“内网模型（模拟）”）
+  → ingest_jobs（done）
+  → 待审核草稿
+  → 人点“确认入库”
+  → 本地 commit → push 到 CodeHub 模拟远端
+</code></pre>
+<p>几个关键设计：</p>
+<ul>
+<li><code>ingest_jobs</code> 表记录 <code>queued / running / done / failed / uncertain</code>，以及 <code>stage</code>、尝试次数、文章 ID 等；</li>
+<li>worker 是独立进程，顺序领取任务；有文件锁，避免同一台机器同时跑两个 worker；</li>
+<li>worker 启动时，会把上次中断留下的 <code>running</code> 任务重新放回队列，可以续跑；</li>
+<li>同一 URL 还在排队或运行时再次提交，会复用同一个任务；</li>
+<li>worker 在切换、抓取、清洗等阶段都有状态记录，页面只需读状态，不用自己执行任务。</li>
+</ul>
+<h2>我还做了故障注入</h2>
+<p>如果只演示“成功路径”，很容易给人一种“流程已经稳了”的错觉。所以我给 worker 加了只在测试中使用的故障参数：</p>
+<ul>
+<li>模拟切 public 失败；</li>
+<li>模拟抓正文失败；</li>
+<li>模拟切回 intranet 失败；</li>
+<li>模拟内网清洗失败；</li>
+<li>模拟每个阶段慢 2 秒，方便在审核页看清中间状态。</li>
+</ul>
+<p>有的失败会让任务进入 <code>failed</code>，有的会让网络状态进入 <code>uncertain</code>，有的已经保存了正文、只差草稿。重试时要先恢复 profile，再用不带故障参数的 worker 启动，否则重试还会继续失败。</p>
+<h2>我一直提醒自己的边界</h2>
+<p>方案 B 目前验证的是<strong>状态机、持久化、重试和自动切网的模拟编排</strong>。本地 profile 是 SQLite 里的一个字段，“切网”只是修改它并做健康检查，不是真实 xGate；worker 正常跑过，不代表真实的网络切换和长连接重连都已经验证。</p>
+<p>但即使这样，它仍然是这个项目里我最喜欢的一层：把长篇大论交给 Agent，把需要等待和重试的脏活交给 worker。</p>
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>

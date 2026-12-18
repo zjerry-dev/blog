@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>行业热点采集 Agent（6/7）：这些坑我都踩过</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 07</span><span>踩坑 · 微信 · Windows</span></div>
+      <h1>行业热点采集 Agent（6/7）：这些坑我都踩过</h1>
+    </div>
+    <div class="article-body">
+<p style="color:#777;font-size:.9em">作者：Jerry（zjerry-dev）</p>
+<blockquote><p>七天连载 · 第 6 天 / 共 7 篇</p></blockquote>
+<p>这篇把过程中比较有代表性的坑集中记一下。</p>
+<h2>1. 飞书 token 21001：不是代码，是凭据不对</h2>
+<p>第一反应是“平台策略限制”。实际排查发现，本地 <code>.env</code> 里的 App ID 和浏览器当前登录的应用不是同一个。</p>
+<p>后来养成了习惯：先核对<strong>本地 App ID 尾号、<code>.env</code> 修改时间、当前页面地址里的 App ID</strong>，再打一次 token 接口。换成新凭据后返回 <code>code=0</code>。应用密钥全程不打印、不放进聊天。</p>
+<p>教训：<strong>配置页面“看起来都对”，不等于程序真正加载到了那套凭据。</strong></p>
+<h2>2. 群里 @ 错机器人</h2>
+<p>测试群里出现过旧机器人和新机器人同时存在的局面。消息虽然 @ 了，但 @ 的不是当前自建应用对应的机器人，当然不会按预期应答。</p>
+<p>教训：应用发布之后，要确认<strong>新机器人真的被拉进群</strong>，并且 @ 的是准确名称；同时留意旧机器人是否还在群里。</p>
+<h2>3. 域名白名单：只看域名还不够</h2>
+<p>来源白名单最初是从 RSS 源域名自动生成的。一个微信公众号链接直接失败：“这个域名不在来源白名单里”。</p>
+<p>我加了额外域名白名单，又把微信公众号域名加进去。结果还是失败：微信对普通爬虫 UA 返回“当前环境异常，完成验证后即可继续访问”。</p>
+<p>最后对 <code>mp.weixin.qq.com</code> 单独使用浏览器 UA，重新抓取后成功提取标题和约 4070 字正文。这里并没有绕过登录，只是让请求看起来像正常浏览器；而且微信风控会变，不能保证每条公众号链接都成功。</p>
+<h2>4. 同一个问题，两种链接样式</h2>
+<p>同一个问题在两个聊天里问，一个回复给了可复制的 URL，另一个只显示了一排蓝色标题。查日志发现：</p>
+<ul>
+<li>一条回复写的是原始 URL，飞书文本会自动识别并生成可点击链接、预览卡片；</li>
+<li>另一条用了 Markdown 的 <code>[标题](URL)</code> 语法，而飞书普通文本消息不解析这种语法，所以没有可复制的 URL。</li>
+</ul>
+<p>两个聊天各自是独立的 DSH 会话，模型每次的措辞、搜索结果都可能有差异，于是出现了这种不一致。</p>
+<p>修复做了两层：提示词要求每条链接必须写“标题：https://...”的原始 URL；代码发送前也会把 Markdown 链接自动转成可见的原始 URL。</p>
+<h2>5. DSH 里套 DSH：Windows 沙箱权限报错</h2>
+<p>飞书桥接调用 DSH headless Agent 后，Agent 的 <code>pwsh</code> 工具经常报：</p>
+<pre><code>sandbox-local: windows-acl workspace grant failed ...
+</code></pre>
+<p>这不是 Agent 不会用命令，而是外层沙箱里再起一层 Windows 沙箱，权限过不去。我试过让它自己修复，结果只会浪费几十秒。</p>
+<p>最终把“查本地数据库”和“写入 Agent 知识”做成 HTTP API，用已经验证可用的 <code>web_fetch</code> 去调用。Agent 的联网搜索和读文件仍然可用，数据库操作用专门的入口。</p>
+<h2>6. 同名搜索：问一个名字，搜出一堆陌生人</h2>
+<p>我让机器人回答“项目里这位朋友是谁”，它认真联网搜了几个同名的人，完全答错。</p>
+<p>原因是我之前只在和助手的对话里纠正了名字，<strong>没有把这条信息写进机器人知识库</strong>。模型查不到本地背景，就只能去搜公开同名信息。</p>
+<p>补上项目人物背景后，它在本地就能答出：“这是 Jerry 的朋友，从事行业热点采集 Agent 相关工作；本项目的业务背景和插件资料来自他。”并明确不再用同名人物来混淆。</p>
+<p>教训：<strong>私有背景要写进它真正能读到的知识源；不要指望模型猜。</strong></p>
+<h2>7. 以为“重启一下服务”就够了</h2>
+<p>改代码、改 <code>.env</code> 或改白名单以后，运行中的进程不会自动加载。要分别重启对应的服务：API、worker、飞书 bot；如果是提示词/知识库改动，要重启进程或让它每次重新读取。</p>
+<p>还有，当前电脑重启之后，这些后台进程不会自己回来。重新开机后，需要打开 DSH，让我重新启动 API、CodeHub 模拟远端、worker 和飞书 bot。</p>
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>
