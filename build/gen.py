@@ -521,14 +521,9 @@ def build_index():
           <div class="tags">Spring Boot · MyBatis · Redis · JWT</div>
         </div>
         <div class="project-card">
-          <h3>校园员工管理系统</h3>
-          <p>MyBatis + Spring Boot 的 CRUD 系统，重点练习 XML 动态 SQL、分页与批量操作。</p>
-          <div class="tags">MyBatis · MySQL · PageHelper</div>
-        </div>
-        <div class="project-card">
-          <h3>校园商品库存系统</h3>
-          <p>Spring Data JPA 实现，对比实体映射、方法名派生查询与分页。</p>
-          <div class="tags">JPA · Hibernate · MySQL</div>
+          <h3>行业热点采集 Agent</h3>
+          <p>从公开文章采集、正文抽取、草稿清洗到人工审核和 git 入库的本地演示版；包含持久化队列、独立 worker、故障注入和飞书机器人。</p>
+          <div class="tags">Python · SQLite · 飞书 · DSH Agent</div>
         </div>
         <div class="project-card">
           <h3>个人博客</h3>
@@ -625,8 +620,7 @@ def build_about():
       <h2>项目</h2>
       <ul>
         <li><strong>金凌外卖</strong>：Spring Boot + MyBatis + Redis + WebSocket，含订单状态机、JWT 双端鉴权、统计报表。</li>
-        <li><strong>校园员工管理系统</strong>：MyBatis 动态 SQL、分页、批量操作。</li>
-        <li><strong>校园商品库存系统</strong>：Spring Data JPA 实体映射与方法名派生查询。</li>
+        <li><strong>行业热点采集 Agent</strong>：Python、SQLite、DSH Agent 与飞书机器人，包含方案 B 持久化队列、独立 worker、人工审核和模拟 CodeHub 提交。<a href="https://github.com/zjerry-dev/ms-demo" target="_blank">GitHub</a></li>
       </ul>
 
       <h2>联系</h2>
