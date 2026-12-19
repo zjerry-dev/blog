@@ -521,6 +521,11 @@ def build_index():
           <div class="tags">Spring Boot · MyBatis · Redis · JWT</div>
         </div>
         <div class="project-card">
+          <h3>分布式电商微服务</h3>
+          <p>Nacos + Gateway + OpenFeign 微服务骨架：用户/订单两个服务注册发现，网关统一 JWT 鉴权并透传 X-User-Id，Feign 拦截器复制请求头；踩过 Feign 默认不带 header 导致 401 的坑。</p>
+          <div class="tags">Nacos · Spring Cloud Gateway · OpenFeign · JWT</div>
+        </div>
+        <div class="project-card">
           <h3>行业热点采集 Agent</h3>
           <p>从公开文章采集、正文抽取、草稿清洗到人工审核和 git 入库的本地演示版；包含持久化队列、独立 worker、故障注入和飞书机器人。</p>
           <div class="tags">Python · SQLite · 飞书 · DSH Agent</div>
@@ -620,6 +625,7 @@ def build_about():
       <h2>项目</h2>
       <ul>
         <li><strong>金凌外卖</strong>：Spring Boot + MyBatis + Redis + WebSocket，含订单状态机、JWT 双端鉴权、统计报表。</li>
+        <li><strong>分布式电商微服务</strong>：Nacos 注册发现 + Gateway 网关鉴权 + OpenFeign 服务调用，实现 JWT 校验与 X-User-Id 身份透传，排查过 Feign 默认不带 header 导致的 401。</li>
         <li><strong>行业热点采集 Agent</strong>：Python、SQLite、DSH Agent 与飞书机器人，包含方案 B 持久化队列、独立 worker、人工审核和模拟 CodeHub 提交。<a href="https://github.com/zjerry-dev/ms-demo" target="_blank">GitHub</a></li>
       </ul>
 
