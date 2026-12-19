@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 工具用了半年，我总结了 4 个使用原则</title>
+<meta name="description" content="Java 后端 / Spring 生态 / 数据库 / 小程序联调 —— 一个在校生的项目复盘与踩坑记录">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html">Jerry<span>.</span>dev</a>
+    <div class="nav-links">
+      <a href="index.html#posts">文章</a>
+      <a href="index.html#projects">项目</a>
+      <a href="about.html">关于</a>
+    </div>
+  </div>
+</nav>
+
+
+<article class="article">
+  <div class="wrap">
+    <div class="article-head">
+      <div class="post-meta"><span>Day 10</span><span>AI · 工具 · 方法</span></div>
+      <h1>AI 工具用了半年，我总结了 4 个使用原则</h1>
+    </div>
+    <div class="article-body">
+
+<p style="color:#777;font-size:.9em">作者：Jerry（zjerry-dev）</p>
+<p>这半年写项目、查资料、改简历、准备面试，几乎全程都在用 AI 工具：Claude Code、Codex、DeepSeek Harness、Cursor。用得越多，越发现「会不会用」和「用了多久」关系不大，和<strong>有没有守住几件事</strong>关系很大。</p>
+
+<h2>原则一：目标是你的，不是它的</h2>
+<p>AI 不会替你决定做什么。它很擅长把一个目标拆成步骤，但「这个功能该不该做、这个方案值不值、这个报价接不接」是你要负责的。</p>
+<p>我踩过的坑：做微服务 demo 时，我对它说「帮我加一个身份透传」，它给了网关过滤器、Feign 拦截器、ThreadLocal 一整套。代码能跑，但我一开始没想清楚「下游只校验 header 是否安全」——这个判断是我补的，不是它给的。</p>
+<p><strong>做法</strong>：先用一句话把目标说清楚（是什么、给谁用、做到什么程度算完），再让它动手。目标模糊，它只会生成看起来对的东西。</p>
+
+<h2>原则二：输出要验证，尤其是关键决策</h2>
+<p>它会自信地给出错误答案。这一点我在项目里体会很深：</p>
+<ul>
+  <li>生成的 Feign 配置没被扫描到，接口一直 401；</li>
+  <li>它把 <code>@Transactional</code> 写在 private 方法上，代理不生效；</li>
+  <li>生成的 Mapper XML 字段名和表不一致，启动不报错但查询返回 null。</li>
+</ul>
+<p>这些都不是「它笨」，是它看不到你的环境、不会替你真跑一遍。</p>
+<p>我的<strong>验证三问</strong>：</p>
+<ol>
+  <li>这个结论我能复现吗？（跑一遍、看日志、查数据）</li>
+  <li>有没有反例？（边界情况、空值、重复请求）</li>
+  <li>如果错了，代价多大？（小错放过，大错必须验）</li>
+</ol>
+
+<h2>原则三：先想 3 分钟，再问它</h2>
+<p>我发现一个危险的习惯：遇到问题第一反应不是想，而是打开对话框。</p>
+<p>空手问和带着思路问，答案质量差很多：</p>
+<ul>
+  <li>空手：「Feign 调用 401 怎么办？」→ 会给你一堆通用排查；</li>
+  <li>带思路：「网关转发的 header 我看了，Feign 日志里没有 X-User-Id，我怀疑拦截器没注册，怎么确认？」→ 直接能对上。</li>
+</ul>
+<p><strong>做法</strong>：先花 3 分钟自己想——能想出来的自己解决；想不出来，带着「我的思路 + 卡在哪」去问。</p>
+
+<h2>原则四：准备降级路径</h2>
+<p>AI 是「第一站」，不是「唯一站」。它答不出来的时候，不能让流程停住。</p>
+<p>我的顺序是：</p>
+<pre><code>先自己查文档 → 看源码 / 日志 → 最小复现 → 问人
+（AI 在这个链条里是并行的，不是前置的唯一入口）</code></pre>
+<p>有一次排查 Windows 沙箱权限，AI 给了几轮建议都不对，最后是看真实报错日志才定位到「嵌套沙箱」的问题。它没有错，只是它看不到我屏幕上的那一行字。</p>
+
+<h2>一个判断标准：判断权在不在你手里</h2>
+<p>我给自己列过四条「危险信号」：</p>
+<ul>
+  <li>它说的你就信，不验证；</li>
+  <li>遇到问题第一反应是问它，而不是先想；</li>
+  <li>它给不出答案你就卡住；</li>
+  <li>你觉得「不用它就会被淘汰」而焦虑。</li>
+</ul>
+<p>这四条我都犯过。后来明白，问题不在 AI，在于我把判断权交了出去。</p>
+<p>分界线只有一条：<strong>判断权在不在你手里。</strong>在，它就是杠杆；不在，它就是拐杖。</p>
+
+<h2>最后</h2>
+<p>AI 会越来越强，这是确定的。但「它替我做决定」和「它帮我更快地做决定」是两件事。</p>
+<p>我用它的方式很简单：<strong>让它加速，不让它代替。</strong></p>
+
+    </div>
+    <p style="margin-top:40px"><a href="../index.html">← 返回首页</a></p>
+  </div>
+</article>
+
+
+<footer class="footer">
+  <div class="wrap">
+    <span>© 2026 Jerry · 记录学习与项目复盘</span>
+    <span>Built with plain HTML / CSS</span>
+  </div>
+</footer>
+
+</body>
+</html>
