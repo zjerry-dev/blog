@@ -35,20 +35,20 @@
 <h2>正常的演示顺序</h2>
 <ol>
 <li>启动热点 API（8787）、CodeHub 模拟远端（3001）、worker；</li>
-<li>在审核页或 DSH 的“行业热点 Agent”里提交一个未入库的链接；</li>
+<li>在审核页、DSH 的“行业热点 Agent”或真实飞书群里提交一个未入库的链接；</li>
 <li>拿到 <code>job_id</code>，页面顶部出现“后台任务 #N”；</li>
 <li>worker 经历 <code>public 切网 → 抓正文 → intranet 切网 → 清洗</code>；</li>
 <li>状态变成 <code>done</code>，审核卡片出现；</li>
 <li>人工确认入库，出现 commit，CodeHub 首页看到新提交和文章标题。</li>
 </ol>
 <p>为了在页面上看清中间阶段，我加了 <code>--sim-delay-ms 2000</code> 的延迟模式。它只影响演示观感，不改变业务逻辑；演示完要恢复普通 worker。</p>
-<h2>已经验证过的异常和恢复</h2>
+<h2>已经验证过的流程和异常</h2>
 <table>
 <thead>
 <tr><th>想验证什么</th><th>怎么做</th><th>预期</th></tr>
 </thead>
 <tbody>
-<tr><td>重复提交</td><td>同一链接再提交一次</td><td>复用已有任务，或提示已有草稿，不重复新建</td></tr>
+<tr><td>重复提交</td><td>同一链接再提交一次</td><td>排队或运行中的会复用已有任务；完成后再提交会复用已有文章/草稿，不重复入库</td></tr>
 <tr><td>页面关闭后继续</td><td>提交后关闭审核页，稍后重开</td><td>worker 仍会完成任务，页面重新读出结果</td></tr>
 <tr><td>第二个 worker</td><td>已有 worker 时再执行 <code>python -m app.worker --once</code></td><td>第二个提示“已有另一个 worker 正在运行”并退出</td></tr>
 <tr><td>worker 中途退出</td><td>延迟模式下杀掉再启动</td><td>启动时把 <code>running</code> 任务放回队列，<code>attempts</code> 递增，继续跑</td></tr>
@@ -58,19 +58,21 @@
 <tr><td>失败后重试</td><td>去掉故障参数，恢复 profile 后点重试</td><td>复用同一 job，最终 <code>done</code></td></tr>
 <tr><td>已完成任务再重试</td><td>对 <code>done</code> 的任务调用重试</td><td>返回 409，不允许重试</td></tr>
 <tr><td>非白名单域名</td><td>提交 example.com</td><td>校验失败，不创建任务</td></tr>
+<tr><td>真实飞书链接入口</td><td>在测试群 @机器人 发一条新链接</td><td>先收到“已加入后台队列”，worker 完成后审核卡片回到原会话</td></tr>
 </tbody>
 </table>
 <p>我把这些设计成了 28 个模拟测试场景，分 A/B/C/D 几类，记录在 <code>docs/方案B-模拟测试场景.md</code> 里，区分“已实测”和“待补测”。</p>
 <h2>测试的一个重要原则：用临时数据</h2>
 <p>故障注入、重试这些测试，最好在一个<strong>临时 SQLite / 临时 git 仓库</strong>里跑。这样即使试到一半出错，也不会污染演示用的正式本地库。</p>
 <p>我验证过四种故障阶段、重试、已完成任务拒绝重试、延迟模式，以及 worker 文件锁。临时库用完就删，不留在正式数据里。</p>
+<p>后来，我把可运行源码、启动脚本和完整的 12 项验收清单整理在了 GitHub：<a href="https://github.com/zjerry-dev/ms-demo" target="_blank">zjerry-dev/ms-demo</a>。它把上面的测试从“看记录”变成了“自己照着跑一遍”。</p>
 <h2>演示时的口播</h2>
-<blockquote><p>这不是让 Agent 从头等到尾的流程。Agent 只负责入队，worker 在后台执行；任务状态存在 SQLite，页面或 Agent 这一轮断开了，任务还在。完成后也只是待审核草稿，必须由人在审核页确认才会入库。</p></blockquote>
+<blockquote><p>这不是让 Agent 从头等到尾的流程。Agent 只负责入队，worker 在后台执行；任务状态存在 SQLite，页面或 Agent 这一轮断开了，任务还在。完成后也只是待审核草稿，必须由人在审核页或飞书审核卡片上确认才会入库。</p></blockquote>
 <p>同时也要把另一句说出来：</p>
 <blockquote><p>目前切网、内网模型和 CodeHub 远端都是本地模拟；真实 xGate、真实内网模型和公司正式 CodeHub 还没有接入。</p></blockquote>
 <h2>还有哪些“尚未验证”</h2>
 <ul>
-<li>真实卡片的每个人都能点——按钮有审核人白名单，但生产级的权限、审计仍需加强；</li>
+<li>真实卡片按钮的权限与审计边界——已经用审核人白名单挡住非审核人，但生产级的权限、审计仍需加强；</li>
 <li>真实 xGate 下的断网/重连；</li>
 <li>真实飞书链接入口的新队列链路：成功路径已在真实飞书测试中通过；失败、重试、bot 重启后的通知补发做过临时库验证，还没有做完整的真实异常回归。</li>
 </ul>

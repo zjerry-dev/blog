@@ -247,7 +247,7 @@ msg: Access denied due to platform policy.
 <p>启动后，我给自己创建的测试群加上机器人，在群里 @ 它。控制台打印出类似：</p>
 <pre><code>[feishu] 收到消息 event=... chat=oc_... user=ou_...: @_user_1 你好
 </code></pre>
-<p>这说明长连接真的收到了事件。程序按 <code>event_id</code> 做幂等，收到消息后调用业务层回复，再把审核卡片发出来。</p>
+<p>这说明长连接真的收到了事件。程序先按 <code>event_id</code> 做幂等，再把消息交给业务层。刚接通时，它会按固定规则回复；没有链接的消息后来接给了 DSH Agent，带链接的消息后来进入了方案 B 的后台队列。</p>
 <p>刚接通时，它只会用固定规则回话：没链接就回复“请在消息里带上一个文章链接”；有链接就走采集、发审核卡片。后来我才把它接入 DSH Agent，让聊天气质从“规则提示”变成“模型回复”。</p>
 <h2>审核人 open_id 与 chat_id</h2>
 <p>从日志里拿到 <code>chat</code> 和 <code>user</code> 后：</p>
@@ -393,14 +393,11 @@ msg: Access denied due to platform policy.
 <p>第一反应是“平台策略限制”。实际排查发现，本地 <code>.env</code> 里的 App ID 和浏览器当前登录的应用不是同一个。</p>
 <p>后来养成了习惯：先核对<strong>本地 App ID 尾号、<code>.env</code> 修改时间、当前页面地址里的 App ID</strong>，再打一次 token 接口。换成新凭据后返回 <code>code=0</code>。应用密钥全程不打印、不放进聊天。</p>
 <p>教训：<strong>配置页面“看起来都对”，不等于程序真正加载到了那套凭据。</strong></p>
-<h2>2. 群里 @ 错机器人</h2>
-<p>测试群里出现过旧机器人和新机器人同时存在的局面。消息虽然 @ 了，但 @ 的不是当前自建应用对应的机器人，当然不会按预期应答。</p>
-<p>教训：应用发布之后，要确认<strong>新机器人真的被拉进群</strong>，并且 @ 的是准确名称；同时留意旧机器人是否还在群里。</p>
-<h2>3. 域名白名单：只看域名还不够</h2>
+<h2>2. 域名白名单：只看域名还不够</h2>
 <p>来源白名单最初是从 RSS 源域名自动生成的。一个微信公众号链接直接失败：“这个域名不在来源白名单里”。</p>
 <p>我加了额外域名白名单，又把微信公众号域名加进去。结果还是失败：微信对普通爬虫 UA 返回“当前环境异常，完成验证后即可继续访问”。</p>
 <p>最后对 <code>mp.weixin.qq.com</code> 单独使用浏览器 UA，重新抓取后成功提取标题和约 4070 字正文。这里并没有绕过登录，只是让请求看起来像正常浏览器；而且微信风控会变，不能保证每条公众号链接都成功。</p>
-<h2>4. 同一个问题，两种链接样式</h2>
+<h2>3. 同一个问题，两种链接样式</h2>
 <p>同一个问题在两个聊天里问，一个回复给了可复制的 URL，另一个只显示了一排蓝色标题。查日志发现：</p>
 <ul>
 <li>一条回复写的是原始 URL，飞书文本会自动识别并生成可点击链接、预览卡片；</li>
@@ -408,18 +405,13 @@ msg: Access denied due to platform policy.
 </ul>
 <p>两个聊天各自是独立的 DSH 会话，模型每次的措辞、搜索结果都可能有差异，于是出现了这种不一致。</p>
 <p>修复做了两层：提示词要求每条链接必须写“标题：https://...”的原始 URL；代码发送前也会把 Markdown 链接自动转成可见的原始 URL。</p>
-<h2>5. DSH 里套 DSH：Windows 沙箱权限报错</h2>
+<h2>4. DSH 里套 DSH：Windows 沙箱权限报错</h2>
 <p>飞书桥接调用 DSH headless Agent 后，Agent 的 <code>pwsh</code> 工具经常报：</p>
 <pre><code>sandbox-local: windows-acl workspace grant failed ...
 </code></pre>
 <p>这不是 Agent 不会用命令，而是外层沙箱里再起一层 Windows 沙箱，权限过不去。我试过让它自己修复，结果只会浪费几十秒。</p>
 <p>最终把“查本地数据库”和“写入 Agent 知识”做成 HTTP API，用已经验证可用的 <code>web_fetch</code> 去调用。Agent 的联网搜索和读文件仍然可用，数据库操作用专门的入口。</p>
-<h2>6. 同名搜索：问一个名字，搜出一堆陌生人</h2>
-<p>我让机器人回答“项目里这位朋友是谁”，它认真联网搜了几个同名的人，完全答错。</p>
-<p>原因是我之前只在和助手的对话里纠正了名字，<strong>没有把这条信息写进机器人知识库</strong>。模型查不到本地背景，就只能去搜公开同名信息。</p>
-<p>补上项目人物背景后，它在本地就能答出：“这是 Jerry 的朋友，从事行业热点采集 Agent 相关工作；本项目的业务背景和插件资料来自他。”并明确不再用同名人物来混淆。</p>
-<p>教训：<strong>私有背景要写进它真正能读到的知识源；不要指望模型猜。</strong></p>
-<h2>7. 以为“重启一下服务”就够了</h2>
+<h2>5. 以为“重启一下服务”就够了</h2>
 <p>改代码、改 <code>.env</code> 或改白名单以后，运行中的进程不会自动加载。要分别重启对应的服务：API、worker、飞书 bot；如果是提示词/知识库改动，要重启进程或让它每次重新读取。</p>
 <p>还有，当前电脑重启之后，这些后台进程不会自己回来。重新开机后，需要打开 DSH，让我重新启动 API、CodeHub 模拟远端、worker 和飞书 bot。</p>""",
     },
@@ -436,20 +428,20 @@ msg: Access denied due to platform policy.
 <h2>正常的演示顺序</h2>
 <ol>
 <li>启动热点 API（8787）、CodeHub 模拟远端（3001）、worker；</li>
-<li>在审核页或 DSH 的“行业热点 Agent”里提交一个未入库的链接；</li>
+<li>在审核页、DSH 的“行业热点 Agent”或真实飞书群里提交一个未入库的链接；</li>
 <li>拿到 <code>job_id</code>，页面顶部出现“后台任务 #N”；</li>
 <li>worker 经历 <code>public 切网 → 抓正文 → intranet 切网 → 清洗</code>；</li>
 <li>状态变成 <code>done</code>，审核卡片出现；</li>
 <li>人工确认入库，出现 commit，CodeHub 首页看到新提交和文章标题。</li>
 </ol>
 <p>为了在页面上看清中间阶段，我加了 <code>--sim-delay-ms 2000</code> 的延迟模式。它只影响演示观感，不改变业务逻辑；演示完要恢复普通 worker。</p>
-<h2>已经验证过的异常和恢复</h2>
+<h2>已经验证过的流程和异常</h2>
 <table>
 <thead>
 <tr><th>想验证什么</th><th>怎么做</th><th>预期</th></tr>
 </thead>
 <tbody>
-<tr><td>重复提交</td><td>同一链接再提交一次</td><td>复用已有任务，或提示已有草稿，不重复新建</td></tr>
+<tr><td>重复提交</td><td>同一链接再提交一次</td><td>排队或运行中的会复用已有任务；完成后再提交会复用已有文章/草稿，不重复入库</td></tr>
 <tr><td>页面关闭后继续</td><td>提交后关闭审核页，稍后重开</td><td>worker 仍会完成任务，页面重新读出结果</td></tr>
 <tr><td>第二个 worker</td><td>已有 worker 时再执行 <code>python -m app.worker --once</code></td><td>第二个提示“已有另一个 worker 正在运行”并退出</td></tr>
 <tr><td>worker 中途退出</td><td>延迟模式下杀掉再启动</td><td>启动时把 <code>running</code> 任务放回队列，<code>attempts</code> 递增，继续跑</td></tr>
@@ -459,19 +451,21 @@ msg: Access denied due to platform policy.
 <tr><td>失败后重试</td><td>去掉故障参数，恢复 profile 后点重试</td><td>复用同一 job，最终 <code>done</code></td></tr>
 <tr><td>已完成任务再重试</td><td>对 <code>done</code> 的任务调用重试</td><td>返回 409，不允许重试</td></tr>
 <tr><td>非白名单域名</td><td>提交 example.com</td><td>校验失败，不创建任务</td></tr>
+<tr><td>真实飞书链接入口</td><td>在测试群 @机器人 发一条新链接</td><td>先收到“已加入后台队列”，worker 完成后审核卡片回到原会话</td></tr>
 </tbody>
 </table>
 <p>我把这些设计成了 28 个模拟测试场景，分 A/B/C/D 几类，记录在 <code>docs/方案B-模拟测试场景.md</code> 里，区分“已实测”和“待补测”。</p>
 <h2>测试的一个重要原则：用临时数据</h2>
 <p>故障注入、重试这些测试，最好在一个<strong>临时 SQLite / 临时 git 仓库</strong>里跑。这样即使试到一半出错，也不会污染演示用的正式本地库。</p>
 <p>我验证过四种故障阶段、重试、已完成任务拒绝重试、延迟模式，以及 worker 文件锁。临时库用完就删，不留在正式数据里。</p>
+<p>后来，我把可运行源码、启动脚本和完整的 12 项验收清单整理在了 GitHub：<a href="https://github.com/zjerry-dev/ms-demo" target="_blank">zjerry-dev/ms-demo</a>。它把上面的测试从“看记录”变成了“自己照着跑一遍”。</p>
 <h2>演示时的口播</h2>
-<blockquote><p>这不是让 Agent 从头等到尾的流程。Agent 只负责入队，worker 在后台执行；任务状态存在 SQLite，页面或 Agent 这一轮断开了，任务还在。完成后也只是待审核草稿，必须由人在审核页确认才会入库。</p></blockquote>
+<blockquote><p>这不是让 Agent 从头等到尾的流程。Agent 只负责入队，worker 在后台执行；任务状态存在 SQLite，页面或 Agent 这一轮断开了，任务还在。完成后也只是待审核草稿，必须由人在审核页或飞书审核卡片上确认才会入库。</p></blockquote>
 <p>同时也要把另一句说出来：</p>
 <blockquote><p>目前切网、内网模型和 CodeHub 远端都是本地模拟；真实 xGate、真实内网模型和公司正式 CodeHub 还没有接入。</p></blockquote>
 <h2>还有哪些“尚未验证”</h2>
 <ul>
-<li>真实卡片的每个人都能点——按钮有审核人白名单，但生产级的权限、审计仍需加强；</li>
+<li>真实卡片按钮的权限与审计边界——已经用审核人白名单挡住非审核人，但生产级的权限、审计仍需加强；</li>
 <li>真实 xGate 下的断网/重连；</li>
 <li>真实飞书链接入口的新队列链路：成功路径已在真实飞书测试中通过；失败、重试、bot 重启后的通知补发做过临时库验证，还没有做完整的真实异常回归。</li>
 </ul>

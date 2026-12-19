@@ -76,7 +76,7 @@ msg: Access denied due to platform policy.
 <p>启动后，我给自己创建的测试群加上机器人，在群里 @ 它。控制台打印出类似：</p>
 <pre><code>[feishu] 收到消息 event=... chat=oc_... user=ou_...: @_user_1 你好
 </code></pre>
-<p>这说明长连接真的收到了事件。程序按 <code>event_id</code> 做幂等，收到消息后调用业务层回复，再把审核卡片发出来。</p>
+<p>这说明长连接真的收到了事件。程序先按 <code>event_id</code> 做幂等，再把消息交给业务层。刚接通时，它会按固定规则回复；没有链接的消息后来接给了 DSH Agent，带链接的消息后来进入了方案 B 的后台队列。</p>
 <p>刚接通时，它只会用固定规则回话：没链接就回复“请在消息里带上一个文章链接”；有链接就走采集、发审核卡片。后来我才把它接入 DSH Agent，让聊天气质从“规则提示”变成“模型回复”。</p>
 <h2>审核人 open_id 与 chat_id</h2>
 <p>从日志里拿到 <code>chat</code> 和 <code>user</code> 后：</p>
