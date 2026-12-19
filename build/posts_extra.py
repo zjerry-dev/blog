@@ -385,7 +385,7 @@ msg: Access denied due to platform policy.
         "title": "行业热点采集 Agent（6/7）：这些坑我都踩过",
         "date": "2026-12-23",
         "tags": ["踩坑", "微信", "Windows"],
-        "summary": "凭据不一致、旧机器人、微信环境异常、Markdown 链接不可复制、Windows 沙箱报错、同名搜索……这些坑我是怎么遇到和处理的。",
+        "summary": "凭据不一致、微信环境异常、Markdown 链接不可复制、Windows 沙箱报错、服务重启……这些坑我是怎么遇到和处理的。",
         "body": r"""<p style="color:#777;font-size:.9em">作者：Jerry（zjerry-dev）</p>
 <blockquote><p>七天连载 · 第 6 天 / 共 7 篇</p></blockquote>
 <p>这篇把过程中比较有代表性的坑集中记一下。</p>
